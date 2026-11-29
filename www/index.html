@@ -1320,14 +1320,15 @@ async function backupDrive(manual){if(!NAT||!temGoogle())return;if(!navigator.on
     const nome=`ControlBetico-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}.json`;
     const b='cb'+Date.now(),meta={name:nome,parents:[pasta],mimeType:'application/json'};
     const body=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(dadosBackup())}\r\n--${b}--`;
-    await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});
-    S.drive=Object.assign(S.drive||{},{ultimo:Date.now(),arquivo:nome,erro:null});save();if(manual)toast('✓ Backup salvo no Drive');limpaAntigos(pasta).catch(()=>{});
+    const novo=await (await gapi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})).json();
+    S.drive=Object.assign(S.drive||{},{ultimo:Date.now(),arquivo:nome,erro:null});save();if(manual)toast('✓ Backup salvo no Drive');limpaAntigos(novo&&novo.id).catch(()=>{});
     if(TAB==='ajustes')render();}
   catch(e){S.drive=Object.assign(S.drive||{},{erro:String(e.message||e).slice(0,120)});if(String(e.message).includes('404'))S.drive.pasta=null;save();
     if(manual)toast('Não consegui salvar no Drive. Tente de novo.');}}
 async function listaBackups(){const pasta=await pastaDrive(),q=encodeURIComponent(`'${pasta}' in parents and trashed=false`);
-  const l=await (await gapi(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&fields=files(id,name,createdTime,size)&pageSize=100`)).json();return l.files||[];}
-async function limpaAntigos(pasta){const f=await listaBackups();for(const x of f.slice(40))await gapi(`https://www.googleapis.com/drive/v3/files/${x.id}`,{method:'DELETE'});}
+  const l=await (await gapi(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&fields=files(id,name,createdTime,size)&pageSize=1000`)).json();return l.files||[];}
+// deixa só o backup mais novo na pasta (o novo é enviado primeiro; só depois os antigos são apagados)
+async function limpaAntigos(manterId){if(!manterId)return;const f=await listaBackups();if(!f.some(x=>x.id===manterId))return;for(const x of f)if(x.id!==manterId){try{await gapi(`https://www.googleapis.com/drive/v3/files/${x.id}`,{method:'DELETE'});}catch(e){}}}
 async function abrirRestaurar(){modal(`<h2>☁️ Restaurar do Google Drive ${xBtn}</h2><div class="empty">Buscando seus backups…</div>`);
   try{const f=await listaBackups();
     modal(`<h2>☁️ Restaurar do Google Drive ${xBtn}</h2>${f.length?`<div class="sm mut">Pasta “${PASTA_DRIVE}” no seu Drive. Escolha qual backup restaurar:</div><div class="list">${f.slice(0,40).map(x=>`<div class="it" style="cursor:pointer" onclick="restauraDrive('${x.id}','${esc(x.createdTime)}')"><div class="grow"><div class="b">${new Date(x.createdTime).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div><div class="sm mut ell">${esc(x.name)} · ${fmt((x.size||0)/1024,0)} KB</div></div><span class="mut">›</span></div>`).join('')}</div>`:'<div class="empty">Nenhum backup no Drive ainda.</div>'}`);}
