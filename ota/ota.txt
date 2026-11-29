@@ -1,0 +1,6 @@
+CB_VERSAO=1.0.44 nativo=4
+CB_UPD remoto=1.0.45 nativo=4 | local=1.0.44 nativo=4
+CB_UPD baixado 1LVS3uVZ8Q 1.0.45
+CB_VERSAO=1.0.44 nativo=4
+CB_UPD remoto=1.0.45 nativo=4 | local=1.0.44 nativo=4
+ATUALIZOU_SOZINHO=nao
