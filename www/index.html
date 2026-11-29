@@ -274,9 +274,15 @@ function chart(desde,ate=Date.now(),h=200){
   for(const r of L)s+=`<circle cx="${X(r.ts).toFixed(1)}" cy="${Y(Math.min(r.glic,ymax)).toFixed(1)}" r="${L.length>60?2.6:4}" fill="${cor[classe(r.glic)]}"/>`;
   return s+'</svg>';}
 
+// dose sugerida × aplicada (só quando são diferentes)
+function sugInfo(r){const c=r&&r.calc;if(!c)return null;let sug=c.sug;if(sug===undefined)sug=(r.glic>0||r.carbs>0)&&c.arred!=null?c.arred:null;if(sug===null||sug===undefined)return null;
+  const bid=c.bolus||(S.insulinas.find(i=>i.tipo==='bolus'&&(r.doses||[]).some(d=>d.ins===i.id))||bolusCalc()||{}).id;if(!bid)return null;
+  const tom=(r.doses||[]).filter(d=>d.ins===bid).reduce((a,d)=>a+d.ui,0);if(Math.abs(tom-sug)<0.05)return null;return{sug,tom,ins:bid,dif:tom-sug};}
 // ---------- registro (linha de lista) ----------
 function linhaRegistro(r,clicavel=true){
-  const ds=(r.doses||[]).map(d=>{const i=ins(d.ins);return `<span class="pill" style="background:${i?i.cor:'#888'}22;color:${i?i.cor:'#888'}">${esc(i?i.nome.split(' ')[0]:'?')} ${fmt(d.ui,1)} UI</span>`;}).join(' ');
+  const si=sugInfo(r);
+  const ds=(r.doses||[]).map(d=>{const i=ins(d.ins);return `<span class="pill" style="background:${i?i.cor:'#888'}22;color:${i?i.cor:'#888'}">${esc(i?i.nome.split(' ')[0]:'?')} ${fmt(d.ui,1)} UI${si&&si.ins===d.ins?`<span style="opacity:.7;font-weight:400"> · sug. ${fmt(si.sug,1)}</span>`:''}</span>`;}).join(' ')
+    +(si&&si.tom===0?` <span class="pill" style="background:#8882;color:var(--mut)">sug. ${fmt(si.sug,1)} UI · não aplicou</span>`:'');
   const g=r.glic>0?`<span class="pill bg-${classe(r.glic)}" style="font-size:14px">${fmt(r.glic,0)}</span>`:'<span class="mut sm">—</span>';
   const info=[ref(r.refeicao)?.nome,r.carbs>0?fmt(r.carbs,0)+' g carbo':'',...(r.tags||[])].filter(Boolean).join(' · ');
   return `<div class="it" ${clicavel?`onclick="editarCompleto('${r.id}')" style="cursor:pointer"`:''}>
@@ -458,7 +464,7 @@ function salvarCalc(){const R=D._R,carbs=carbsD(),glic=num(D.glic);
   if(isNaN(glic)&&!carbs&&!doses.length&&!D.nota){toast('Nada para salvar');return;}
   if(!isNaN(glic)&&(glic<20||glic>700)){if(!confirm('Glicemia '+glic+' mg/dL parece fora do normal. Salvar mesmo assim?'))return;}
   const dados={ts:D.ts,refeicao:D.refeicao,glic:isNaN(glic)?null:glic,carbs:carbs||null,itens:D.itens.map(i=>({...i,g:i.gMed*i.q,carbs:itC(i),txt:itTxt(i)})),doses,
-    calc:{x:R.x,y:R.y,iob:R.iob,total:R.total,arred:R.arred,ric:R.ric,fs:R.fs,alvo:R.alvo},nota:D.nota,tags:D.tags};
+    calc:{x:R.x,y:R.y,iob:R.iob,total:R.total,arred:R.arred,ric:R.ric,fs:R.fs,alvo:R.alvo,sug:(R.semConfig||(isNaN(glic)&&!carbs))?null:(R.bloqueado?0:R.arred),bolus:(bolusCalc()||{}).id||null},nota:D.nota,tags:D.tags};
   const old=D.editId&&S.registros.find(x=>x.id===D.editId);
   if(old){baixaEstoque(old,-1);Object.assign(old,dados);baixaEstoque(old,1);}else{const r={id:uid(),...dados};S.registros.push(r);baixaEstoque(r,1);}
   const volta=D.volta||'inicio';save();D=null;toast(old?'Registro corrigido ✓':'Registro salvo ✓');go(volta);}
@@ -911,7 +917,7 @@ function gerarRelatorioHTML(o){
   const cols=refsOrd(),temOutro=R.some(r=>!ref(r.refeicao));
   const cel=rs=>{if(!rs.length)return'<span class="vz">—</span>';return rs.map(r=>{const k=r.glic>0?classe(r.glic):null;
       const com=(r.itens||[]).map(i=>{const q=i.gMed?i.q:1,nm=esc(i.nome);return `${nm}${i.gMed?` <span class="qq">${fmt(q,2)}× ${esc(i.medida)}</span>`:''}`;}).join(', ');
-      return `<div class="cel"><span class="hr">🕐 ${hora(r.ts)}</span>${r.glic>0?`<span class="gp" style="background:${RC[k]}">${r.glic}</span>`:''}${(r.doses||[]).map(d=>{const i=insOf(d.ins);return `<span class="ds" style="border-color:${i?i.cor:'#94a3b8'};color:${i?i.cor:'#64748b'}">💉 ${esc(i?i.nome.split(' ')[0]:'?')} <b>${fmt(d.ui,1)}</b></span>`;}).join('')}
+      return `<div class="cel"><span class="hr">🕐 ${hora(r.ts)}</span>${r.glic>0?`<span class="gp" style="background:${RC[k]}">${r.glic}</span>`:''}${(()=>{const si=sugInfo(r);return (r.doses||[]).map(d=>{const i=insOf(d.ins);return `<span class="ds" style="border-color:${i?i.cor:'#94a3b8'};color:${i?i.cor:'#64748b'}">💉 ${esc(i?i.nome.split(' ')[0]:'?')} <b>${fmt(d.ui,1)}</b>${si&&si.ins===d.ins?` <span class="sg">(sug. ${fmt(si.sug,1)})</span>`:''}</span>`;}).join('')+(si&&si.tom===0?`<span class="ds" style="border-color:#94a3b8;color:#64748b">💉 0 <span class="sg">(sug. ${fmt(si.sug,1)})</span></span>`:'');})()}
         ${r.carbs>0||com?`<div class="cm">🍽️ ${r.carbs>0?`<b>${fmt(r.carbs,0)} g</b>`:''}${com?' · '+com:''}</div>`:''}${(r.tags||[]).length||r.nota?`<span class="nt">📝 ${esc([...(r.tags||[]),r.nota].filter(Boolean).join(' · '))}</span>`:''}</div>`;}).join('');};
   const insOf=id=>S.insulinas.find(i=>i.id===id);
   let tab=`<table class="dia"><thead><tr><th>Dia</th>${cols.map(m=>`<th>${esc(m.nome)}<small>${m.inicio}</small></th>`).join('')}${temOutro?'<th>Outros</th>':''}<th>Total do dia</th></tr></thead><tbody>`;
@@ -949,7 +955,7 @@ table.mt{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:13px
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;color:#fff;font-weight:700}
 table.dia{width:100%;border-collapse:collapse;font-size:12px}table.dia th{background:#1d4ed8;color:#fff;padding:9px 6px;text-align:left;font-size:12.5px}table.dia th small{color:#dbeafe!important}table.dia thead{display:table-header-group}table.dia th small,table.dia td small{display:block;font-weight:400;color:#64748b}
 table.dia td{border-bottom:1px solid #eef2f7;padding:7px 6px;vertical-align:top}table.dia tr:nth-child(even) td{background:#fafcff}.dd{white-space:nowrap}
-.cel{margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed #e2e8f0}.cel:last-child{border:0;margin:0;padding:0}.ds{display:inline-block;border:1.5px solid;border-radius:8px;padding:0 6px;margin:2px 3px 2px 0;font-size:11px;background:#fff}.hr{display:inline-block;font-size:11px;font-weight:700;color:#1e3a8a;background:#dbeafe;border-radius:6px;padding:1px 6px;margin:0 4px 3px 0}.cm{font-size:11px;color:#334155;margin-top:3px}.qq{color:#64748b}.tt{background:#eff6ff!important;font-size:11.5px;white-space:nowrap}.gp{display:inline-block;min-width:38px;text-align:center;color:#fff;font-weight:800;border-radius:8px;padding:2px 6px;margin-right:4px}.mi{font-size:11px;color:#334155}.nt{display:block;font-size:11px;color:#64748b}.vz{color:#cbd5e1}
+.sg{font-weight:400;color:#64748b;font-size:.92em}.cel{margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed #e2e8f0}.cel:last-child{border:0;margin:0;padding:0}.ds{display:inline-block;border:1.5px solid;border-radius:8px;padding:0 6px;margin:2px 3px 2px 0;font-size:11px;background:#fff}.hr{display:inline-block;font-size:11px;font-weight:700;color:#1e3a8a;background:#dbeafe;border-radius:6px;padding:1px 6px;margin:0 4px 3px 0}.cm{font-size:11px;color:#334155;margin-top:3px}.qq{color:#64748b}.tt{background:#eff6ff!important;font-size:11.5px;white-space:nowrap}.gp{display:inline-block;min-width:38px;text-align:center;color:#fff;font-weight:800;border-radius:8px;padding:2px 6px;margin-right:4px}.mi{font-size:11px;color:#334155}.nt{display:block;font-size:11px;color:#64748b}.vz{color:#cbd5e1}
 .cfg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cfg div{background:#f8fafc;border-radius:12px;padding:9px 12px;border:1px solid #eef2f7}.cfg span{display:block;font-size:12px;color:#64748b}.cfg b{font-size:13px}
 .foot{text-align:center;color:#64748b;font-size:11.5px;margin:18px 0 6px}
 .bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;justify-content:center;padding:10px;background:rgba(248,250,252,.92);backdrop-filter:blur(6px)}.bar button{border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;background:#1d4ed8;color:#fff}
@@ -965,7 +971,9 @@ ${st.n?`<div class="kpis">
 ${kpi('🩸',fmt(st.media,0),'média (mg/dL)','b')}${kpi('🎯',fmt(st.ok,0)+'%','no alvo ('+c.alvoMin+'–'+c.alvoMax+')','g')}${kpi('🟣',st.nLow,'hipoglicemias','p')}${kpi('🔺',fmt(st.hi+st.vhi,0)+'%','acima do alvo','a')}
 ${kpi('🧪',fmtF(st.gmi,1)+'%','A1c estimada*')}${kpi('〰️',fmt(st.cv,0)+'%','variabilidade (CV)')}${kpi('↕️',fmt(st.min,0)+'–'+fmt(st.max,0),'mín – máx')}${kpi('🍽️',fmt(totCarb/ndias,0)+' g','carboidrato / dia')}
 </div>`:'<section class="card"><h2>Sem medições no período</h2></section>'}
-${insUsadas.length?`<div class="kpis" style="margin-top:-4px">${insUsadas.map(i=>{const t=R.reduce((a,r)=>a+(r.doses||[]).filter(d=>d.ins===i.id).reduce((x,d)=>x+d.ui,0),0);return kpi('💉',fmt(t/ndias,1)+' UI',esc(i.nome)+' / dia');}).join('')}</div>`:''}
+${insUsadas.length?`<div class="kpis" style="margin-top:-4px">${insUsadas.map(i=>{const t=R.reduce((a,r)=>a+(r.doses||[]).filter(d=>d.ins===i.id).reduce((x,d)=>x+d.ui,0),0);return kpi('💉',fmt(t/ndias,1)+' UI',esc(i.nome)+' / dia');}).join('')}</div>`:''}${(()=>{const L=R.filter(r=>r.calc&&(r.calc.sug!==undefined?r.calc.sug!==null:(r.glic>0||r.carbs>0)));if(!L.length)return'';const D=L.map(sugInfo).filter(Boolean);if(!D.length)return'';
+  const mais=D.filter(x=>x.dif>0),menos=D.filter(x=>x.dif<0),med=D.reduce((a,x)=>a+x.dif,0)/D.length;
+  return `<div class="kpis" style="margin-top:-4px">${kpi('🎯',(L.length-D.length)+' de '+L.length,'doses iguais à sugerida')}${kpi('⬆️',mais.length+'×',mais.length?'aplicou mais (média +'+fmt(mais.reduce((a,x)=>a+x.dif,0)/mais.length,1)+' UI)':'aplicou mais')}${kpi('⬇️',menos.length+'×',menos.length?'aplicou menos (média '+fmt(menos.reduce((a,x)=>a+x.dif,0)/menos.length,1)+' UI)':'aplicou menos')}</div>`;})()}
 ${st.n?card('🎯 Tempo na faixa',`<div class="tir">${gDonut()}<div class="bars">${gTIR()}${legenda}</div></div>`,'Porcentagem das medições em cada faixa de glicemia.'):''}
 ${ins.length?card('💡 Destaques do período',`<div class="ins">${ins.map(([e,t,d])=>`<div class="in"><div class="e">${e}</div><div><b>${t}</b><span>${esc(d)}</span></div></div>`).join('')}</div>`):''}
 ${L.length?card('📈 Glicemias no período',gLinha()+legenda,'Cada ponto é uma medição; a faixa verde é o alvo.'):''}
@@ -1070,13 +1078,13 @@ function gerarXLSX(dias){const c=S.config,ate=Date.now(),d0=new Date();d0.setHou
   const somaIns=(r,id)=>(r.doses||[]).filter(d=>d.ins===id).reduce((a,d)=>a+d.ui,0);
   const ini=R.length?R[0].ts:desde||ate,st=stats(ini-1,ate);
   // --- aba Registros ---
-  const hR=['Data','Dia','Hora','Momento','Glicemia (mg/dL)','Faixa','Carboidratos (g)','O que comeu',...I.map(i=>i.nome+' (UI)'),'Dose calculada (UI)','Observações'];
+  const hR=['Data','Dia','Hora','Momento','Glicemia (mg/dL)','Faixa','Carboidratos (g)','O que comeu',...I.map(i=>i.nome+' (UI)'),'Dose sugerida (UI)','Diferença aplicada − sugerida (UI)','Observações'];
   const rows=[{h:34,c:hR.map(t=>T(t,XS.head))}];
   R.forEach(r=>{const g=r.glic>0?r.glic:null;rows.push({c:[N(xDate(r.ts),XS.date),T(new Date(r.ts).toLocaleDateString('pt-BR',{weekday:'short'})),N(xTime(r.ts),XS.time),T(ref(r.refeicao)?.nome||'Outro'),
     g?{v:g,s:gS(g)}:T(''),T(g?classeNome[classe(g)]:''),N(r.carbs>0?r.carbs:null),T((r.itens||[]).map(itTxtR).join('\n'),XS.wrap),
-    ...I.map(i=>{const s=somaIns(r,i.id);return N(s||null);}),N(r.calc&&r.calc.arred!=null?r.calc.arred:null),T([...(r.tags||[]),r.nota].filter(Boolean).join(' · '),XS.wrap)]});});
+    ...I.map(i=>{const s=somaIns(r,i.id);return N(s||null);}),(()=>{const si=sugInfo(r),sg=r.calc&&r.calc.sug!==undefined?r.calc.sug:(r.calc&&(r.glic>0||r.carbs>0)?r.calc.arred:null);return [N(sg),N(si?Math.round(si.dif*10)/10:null)];})()[0],(()=>{const si=sugInfo(r);return N(si?Math.round(si.dif*10)/10:null);})(),T([...(r.tags||[]),r.nota].filter(Boolean).join(' · '),XS.wrap)]});});
   const nc=hR.length;
-  const shReg=xSheet(rows,{larg:[12,7,8,16,11,11,12,58,...I.map(()=>13),13,30],congela:1,filtro:`A1:${colL(nc-1)}${Math.max(rows.length,2)}`});
+  const shReg=xSheet(rows,{larg:[12,7,8,16,11,11,12,58,...I.map(()=>13),13,16,30],congela:1,filtro:`A1:${colL(nc-1)}${Math.max(rows.length,2)}`});
   // --- aba Alimentos ---
   const rA=[{h:30,c:['Data','Hora','Momento','Alimento','Quantidade','Peso / volume','Carboidratos (g)'].map(t=>T(t,XS.head))}];
   R.forEach(r=>(r.itens||[]).forEach(i=>{const it=i.gMed?i:{nome:i.nome,gMed:i.g||0,q:1,medida:i.txt||'',un:'g',c100:i.g?i.carbs/i.g*100:0};
