@@ -1300,10 +1300,20 @@ const logoGrande=`<svg width="96" height="96" viewBox="0 0 100 100"><rect width=
 // ---------- Google ----------
 async function glInit(){if(_glInit)return;await CBN.SocialLogin.initialize({google:{webClientId:GOOGLE_WEB_CLIENT,mode:'online'}});_glInit=true;}
 async function googleLogin(silencioso){await glInit();
-  const r=await CBN.SocialLogin.login({provider:'google',options:{scopes:[DRIVE_SCOPE],...(silencioso?{filterByAuthorizedAccounts:true,autoSelectEnabled:true}:{forcePrompt:false})}});
+  const r=await CBN.SocialLogin.login({provider:'google',options:{scopes:[DRIVE_SCOPE],...(silencioso?{style:'bottom',filterByAuthorizedAccounts:true,autoSelectEnabled:true}:{forcePrompt:false})}});
   const res=r&&r.result||{};const at=res.accessToken&&res.accessToken.token;if(at){_tok=at;_tokExp=Date.now()+50*60e3;}
   return{email:res.profile&&res.profile.email,nome:res.profile&&res.profile.name,foto:res.profile&&res.profile.imageUrl,token:at};}
-async function tokenDrive(){if(_tok&&Date.now()<_tokExp)return _tok;const r=await googleLogin(true);if(!r.token)throw new Error('sem-token');return r.token;}
+// renova o acesso ao Drive sem mostrar a escolha de conta (usa a sessão já salva no celular)
+async function tokenSilencioso(){await glInit();const SL=CBN.SocialLogin;
+  try{await SL.refresh({provider:'google',options:{}});}catch(e){console.log('CB_REFRESH '+(e&&e.message));}
+  try{const a=await SL.getAuthorizationCode({provider:'google'});const at=a&&a.accessToken;if(at){_tok=at;_tokExp=Date.now()+40*60e3;return at;}}catch(e){console.log('CB_AUTHCODE '+(e&&e.message));}
+  return null;}
+let _tokP=null,_semTela=false;
+async function tokenDrive(){if(_tok&&Date.now()<_tokExp)return _tok;if(_tokP)return _tokP;
+  _tokP=(async()=>{const t=await tokenSilencioso();if(t)return t;
+    if(_semTela)throw new Error('sem-token'); // backup automático nunca abre a escolha de conta
+    const r=await googleLogin(true);if(!r.token)throw new Error('sem-token');return r.token;})();
+  try{return await _tokP;}finally{_tokP=null;}}
 async function gapi(url,opt={},tentou){const t=await tokenDrive();const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});
   if(r.status===401&&!tentou){_tok=null;return gapi(url,opt,true);}if(!r.ok)throw new Error('drive '+r.status+' '+(await r.text()).slice(0,200));return r;}
 
@@ -1338,7 +1348,8 @@ async function restauraDrive(id,quando){if(!confirm(`Restaurar o backup de ${new
     const conta=S.conta,seg=S.seguranca,drv=S.drive;S=migrate(d);S.conta=conta;S.seguranca=seg;S.drive=drv;S.rev=(lerGuardado()||{}).rev||0;save();
     fecha();aplicaTema();atualizaAvatarTopo();go('inicio');toast('✓ Backup restaurado');}
   catch(e){toast('Não consegui restaurar: '+String(e.message||e).slice(0,60));}}
-function autoBackup(){if(!NAT||!temGoogle()||S.backupAuto===false)return;if(Date.now()-((S.drive&&S.drive.ultimo)||0)>20*3600e3)backupDrive(false);}
+let _autoBk=false;
+function autoBackup(){if(!NAT||!temGoogle()||S.backupAuto===false||_autoBk)return;if(Date.now()-((S.drive&&S.drive.ultimo)||0)>20*3600e3){_autoBk=true;_semTela=true;backupDrive(false).finally(()=>{_semTela=false;_autoBk=false;});}}
 
 // ---------- tela de entrada (login) ----------
 function telaLogin(){telaCheia('cbLogin',`<div style="max-width:380px">${logoGrande}<h1 style="margin:14px 0 4px;font-size:28px">ControlBético</h1>
