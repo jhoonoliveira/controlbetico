@@ -86,6 +86,7 @@ table.rep{width:100%;border-collapse:collapse;font-size:13.5px}table.rep td,tabl
   <section class="tab on" id="tab-inicio"></section>
   <section class="tab" id="tab-calc"></section>
   <section class="tab" id="tab-hist"></section>
+  <section class="tab" id="tab-pressao"></section>
   <section class="tab" id="tab-alim"></section>
   <section class="tab" id="tab-ajustes"></section>
   <section class="tab" id="tab-perfil"></section>
@@ -116,9 +117,9 @@ function defaults(){return{
   v:2,onboarded:false,
   config:{alvo:null,fs:null,ric:null,hipo:70,alvoMin:70,alvoMax:180,altoAlerta:250,
     correcaoNegativa:true,limiarCorrecao:0,passo:1,modoArred:'proximo',doseMax:null,
-    iobModo:'avisar',antecedencia:null,hipoCarbs:15,tema:'escuro'},
+    iobModo:'avisar',antecedencia:null,hipoCarbs:15,tema:'escuro',funcionalidades:{pressao:false}},
   refeicoes:[],
-  insulinas:[],registros:[],alimentos:[],favoritos:[],pratos:[],fitas:null
+  insulinas:[],registros:[],alimentos:[],favoritos:[],pratos:[],fitas:null,pressao:[]
 };}
 const MOM_SUG=[['Café da manhã','07:00'],['Lanche da manhã','09:30'],['Almoço','12:00'],['Lanche da tarde','16:00'],['Jantar','19:00'],['Ceia','21:00'],['Antes de dormir','22:00'],['Madrugada','03:00']];
 const PRESETS=[
@@ -129,7 +130,7 @@ const PRESETS=[
   {nome:'Glargina',tipo:'basal',cor:'#3b82f6',duracao:24},
   {nome:'Degludeca',tipo:'basal',cor:'#14b8a6',duracao:42},
   {nome:'Detemir',tipo:'basal',cor:'#22c55e',duracao:20}];
-function migrate(d){const df=defaults();if(Array.isArray(d.favoritos)&&typeof LEGADO_IDS!=='undefined')d.favoritos=[...new Set(d.favoritos.map(f=>/^b\d+$/.test(f)?LEGADO_IDS[f]:f).filter(Boolean))];d.config=Object.assign({},df.config,d.config||{});
+function migrate(d){const df=defaults();if(Array.isArray(d.favoritos)&&typeof LEGADO_IDS!=='undefined')d.favoritos=[...new Set(d.favoritos.map(f=>/^b\d+$/.test(f)?LEGADO_IDS[f]:f).filter(Boolean))];d.config=Object.assign({},df.config,d.config||{});d.config.funcionalidades=Object.assign({},df.config.funcionalidades,(d.config||{}).funcionalidades||{});if(!Array.isArray(d.pressao))d.pressao=[];
   for(const k of Object.keys(df)) if(d[k]===undefined) d[k]=df[k];
   if((d.v||1)<2){d.onboarded=false;d.v=2;} return d;}
 let MEM=null;
@@ -229,9 +230,9 @@ function calcular({glic,carbs,refId,ts,excluir,iobModo}){
 // ---------- navegação ----------
 let TAB='inicio';
 function go(t){TAB=t;$$('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));render();window.scrollTo(0,0);}
+  $$('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(t==='pressao'?'hist':t)));render();window.scrollTo(0,0);}
 $$('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-function render(){({inicio:rInicio,calc:rCalc,hist:rHist,alim:rAlim,ajustes:rAjustes,perfil:rPerfil})[TAB]();}
+function render(){({inicio:rInicio,calc:rCalc,hist:rHist,pressao:rPressao,alim:rAlim,ajustes:rAjustes,perfil:rPerfil})[TAB]();}
 function aplicaTema(){document.body.classList.toggle('claro',S.config.tema==='claro');$('#btnTema').textContent=S.config.tema==='claro'?'☾':'☀';}
 $('#btnTema').onclick=()=>{S.config.tema=S.config.tema==='claro'?'escuro':'claro';save();aplicaTema();};
 
@@ -307,6 +308,7 @@ function rInicio(){
   const a=insulinaAtiva();
   if(a.ui>=0.1)h+=`<div class="alert info">💧 Insulina rápida ainda ativa: <b>~${fmt(a.ui,1)} UI</b> — age ${ateQuando(a.fim)} (última ${fmt(a.ult.ui,1)} UI às ${hora(a.ult.ts)}).</div>`;
   h+=alertasEstoque();
+  h+=cardPressaoInicio();
   // hoje
   const hoje0=new Date();hoje0.setHours(0,0,0,0);const T=S.registros.filter(r=>r.ts>=hoje0.getTime()).sort((a,b)=>a.ts-b.ts);
   h+=`<div class="card"><h3>Hoje <span class="mut sm">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})}</span>${aj('Marca sozinho quando você salva uma medição ou refeição. Toque numa insulina para marcar ou desmarcar. Errou algo? Toque em ✏️ para corrigir.')}</h3><div class="list">`;
@@ -569,7 +571,7 @@ function excluirRegistro(id){if(!confirm('Excluir este registro?'))return;const 
 let HP=7;
 function rHist(){const c=S.config,desde=HP===1?(()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime();})():Date.now()-HP*864e5,st=stats(desde);
   const R=S.registros.filter(r=>r.ts>=desde).sort((a,b)=>b.ts-a.ts);
-  let h=`<div class="chips" style="margin-bottom:10px">${[[1,'Hoje'],[7,'7 dias'],[14,'14 dias'],[30,'30 dias'],[90,'90 dias']].map(([v,t])=>`<button class="chip ${HP===v?'on':''}" onclick="HP=${v};rHist()">${t}</button>`).join('')}</div>`;
+  let h=seletorPressao('hist')+`<div class="chips" style="margin-bottom:10px">${[[1,'Hoje'],[7,'7 dias'],[14,'14 dias'],[30,'30 dias'],[90,'90 dias']].map(([v,t])=>`<button class="chip ${HP===v?'on':''}" onclick="HP=${v};rHist()">${t}</button>`).join('')}</div>`;
   h+=`<div class="card"><h3>Glicemias</h3>${chart(desde,HP===1?desde+864e5:Date.now())}</div>`;
   if(st.n){const dias=Math.max(1,Math.min(HP,(Date.now()-Math.min(...R.map(r=>r.ts)))/864e5));
     const tot={};R.forEach(r=>(r.doses||[]).forEach(d=>tot[d.ins]=(tot[d.ins]||0)+d.ui));const cb=R.reduce((a,r)=>a+(r.carbs||0),0);
@@ -666,6 +668,9 @@ function rAjustes(){const c=S.config;
     <div class="setrow"><div class="t">Correção negativa${aj('Se a glicemia estiver abaixo do alvo, diminui a dose (Y negativo), como na fórmula.')}</div><label class="sw"><input type="checkbox" ${c.correcaoNegativa?'checked':''} onchange="S.config.correcaoNegativa=this.checked;save()"><span></span></label></div>
     ${campo('limiarCorrecao','Corrigir só a partir de','0 = sempre aplicar a fórmula','mg/dL')}
     ${selCfg('iobModo','Insulina rápida ainda ativa','evita somar doses seguidas',[['avisar','Só avisar'],['correcao','Descontar da correção'],['desligado','Ignorar']])}</details>
+  <details class="card" open><summary>🧩 Funcionalidades${aj('Funções opcionais e separadas da glicemia. Desligando, o app volta a ficar como antes; os registros ficam guardados, só ocultos, para o caso de você religar.')}</summary>
+    <div class="setrow"><div class="t">❤️ Pressão arterial e batimentos<div class="sm mut">registros separados, com dia e hora, médias, gráfico e relatório/PDF próprio</div></div><label class="sw"><input type="checkbox" ${c.funcionalidades&&c.funcionalidades.pressao?'checked':''} onchange="setPressaoAtiva(this.checked)"><span></span></label></div>
+    ${c.funcionalidades&&c.funcionalidades.pressao?`<button class="btn full" style="margin-top:8px" onclick="go('pressao')">Abrir tela de pressão arterial</button>`:''}</details>
   <details class="card"><summary>🕐 Momentos do dia${aj('Cadastre quantos quiser (refeições, horários de medir ou de insulina). Toque para editar ou excluir.')}</summary><div class="list">${S.refeicoes.length?"":"<div class='empty'>Nenhum momento cadastrado.</div>"}${refsOrd().map(r=>`<div class="it" style="cursor:pointer" onclick="editRef('${r.id}')"><div class="b" style="width:52px">${r.inicio}</div><div class="grow"><div>${esc(r.nome)}</div><div class="sm mut">${r.medir?'medir glicemia · ':''}${[r.ric!=null&&r.ric!==''?'relação '+r.ric:'',r.fs!=null&&r.fs!==''?'FS '+r.fs:'',r.alvo!=null&&r.alvo!==''?'alvo '+r.alvo:''].filter(Boolean).join(' · ')||'usa valores padrão'}</div></div><span class="mut">›</span></div>`).join('')}</div>
     <button class="btn full" style="margin-top:8px" onclick="editRef(null)">+ Adicionar momento</button></details>
   <details class="card" open><summary>💉 Minhas insulinas e doses fixas${aj('Toque numa insulina para mudar nome, tipo, doses fixas por horário (ex.: NPH) e estoque. A calculadora usa a primeira insulina ativa do tipo “rápida”.')}</summary><div class="list">${S.insulinas.length?"":"<div class='empty'>Nenhuma insulina cadastrada.</div>"}${S.insulinas.map(i=>`<div class="it" style="cursor:pointer" onclick="editIns('${i.id}')"><span class="dot" style="background:${i.cor}"></span><div class="grow"><div class="b">${esc(i.nome)} ${i.ativa?'':'<span class="pill bg-hi">inativa</span>'}</div><div class="sm mut">${i.tipo==='bolus'?'Rápida/ultrarrápida — usada na calculadora':'Basal / dose fixa'}${Object.values(i.fixas||{}).some(v=>num(v)>0)?' · fixas: '+Object.entries(i.fixas).filter(([,v])=>num(v)>0).map(([k,v])=>(ref(k)?.nome||k)+' '+fmt(v)).join(', '):''}</div></div><span class="mut">›</span></div>`).join('')}</div>
@@ -839,6 +844,217 @@ async function testeOCR(){toast('Testando o leitor de rótulo…');const st=null
     modal(`<h2>Leitor de rótulo ${xBtn}</h2><p>${esc(msg)}</p>`);}
   catch(e){const msg='❌ Leitor falhou: '+(e&&e.message||e);console.log('CB_OCR '+msg);modal(`<h2>Leitor de rótulo ${xBtn}</h2><p>${esc(msg)}</p>`);}
   finally{_ocrProg=null;}}
+
+
+// ===================== PRESSÃO ARTERIAL (funcionalidade opcional e separada) =====================
+// Registros em S.pressao, separados dos de glicemia (S.registros). Desligada em
+// Ajustes -> Funcionalidades, nada disto aparece e o app fica como antes.
+const pressaoAtiva=()=>!!(S.config.funcionalidades&&S.config.funcionalidades.pressao);
+function setPressaoAtiva(v){S.config.funcionalidades=S.config.funcionalidades||{};S.config.funcionalidades.pressao=!!v;save();
+  toast(v?'❤️ Pressão arterial ativada — veja o card na Início':'Pressão arterial desativada');render();}
+const pressaoRegs=(desde=-Infinity,ate=Infinity)=>(Array.isArray(S.pressao)?S.pressao:[])
+  .filter(r=>r&&r.ts>=desde&&r.ts<=ate&&r.sis>0&&r.dia>0).sort((a,b)=>a.ts-b.ts);
+function classePressao(sis,dia){
+  if(sis>=180||dia>=120)return{k:'vhi',nome:'Muito alta',cor:'#b91c1c'};
+  if(sis>=140||dia>=90)return{k:'vhi',nome:'Alta',cor:'#ef4444'};
+  if(sis>=130||dia>=80)return{k:'hi',nome:'Elevada',cor:'#f59e0b'};
+  if(sis<90||dia<60)return{k:'low',nome:'Baixa',cor:'#a855f7'};
+  return{k:'ok',nome:'Normal',cor:'#22c55e'};}
+function statsPressao(L){const n=L.length;if(!n)return{n:0};
+  const med=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const manha=L.filter(r=>{const h=new Date(r.ts).getHours();return h>=5&&h<12;});
+  const noite=L.filter(r=>new Date(r.ts).getHours()>=18);
+  return{n,mediaSis:med(L.map(r=>r.sis)),mediaDia:med(L.map(r=>r.dia)),
+    mediaFc:med(L.filter(r=>r.fc>0).map(r=>r.fc)),
+    min:L.reduce((a,b)=>(b.sis<a.sis||(b.sis===a.sis&&b.dia<a.dia))?b:a),
+    max:L.reduce((a,b)=>(b.sis>a.sis||(b.sis===a.sis&&b.dia>a.dia))?b:a),
+    manha:manha.length?{sis:med(manha.map(r=>r.sis)),dia:med(manha.map(r=>r.dia)),n:manha.length}:null,
+    noite:noite.length?{sis:med(noite.map(r=>r.sis)),dia:med(noite.map(r=>r.dia)),n:noite.length}:null};}
+function seletorPressao(atual){if(!pressaoAtiva())return'';
+  return `<div class="chips" style="margin-bottom:10px"><button class="chip ${atual==='hist'?'on':''}" onclick="go('hist')">🩸 Glicemia</button><button class="chip ${atual==='pressao'?'on':''}" onclick="go('pressao')">❤️ Pressão</button></div>`;}
+function cardPressaoInicio(){if(!pressaoAtiva())return'';
+  const L=pressaoRegs(),u=L[L.length-1];
+  let h=`<div class="card"><h3>❤️ Pressão arterial <button class="btn sm" onclick="go('pressao')">Ver tudo</button></h3>`;
+  if(u){const cl=classePressao(u.sis,u.dia);
+    h+=`<div class="hero"><div><div class="val">${fmt(u.sis,0)}/${fmt(u.dia,0)}</div><div class="un">mmHg</div></div>
+      <div style="flex:1"><span class="pill bg-${cl.k}">${cl.nome}</span>
+      <div class="sm" style="margin-top:6px">${u.fc>0?'❤️ '+fmt(u.fc,0)+' bpm · ':''}${ha(u.ts)} · ${diaNome(u.ts)} às ${hora(u.ts)}</div></div></div>`;}
+  else h+='<div class="empty">Nenhuma medição de pressão registrada ainda.</div>';
+  h+=`<button class="btn pri full" style="margin-top:12px;font-size:16px" onclick="novaPressao()">❤️ Registrar pressão</button></div>`;
+  return h;}
+function linhaPressao(r){const cl=classePressao(r.sis,r.dia);
+  return `<div class="it" onclick="novaPressao('${r.id}')" style="cursor:pointer">
+    <div class="b" style="width:46px">${hora(r.ts)}</div>
+    <div style="width:92px"><span class="pill bg-${cl.k}" style="font-size:14px">${fmt(r.sis,0)}/${fmt(r.dia,0)}</span></div>
+    <div class="grow"><div class="sm">${r.fc>0?'❤️ '+fmt(r.fc,0)+' bpm':'<span class="mut">sem batimentos</span>'} <span class="mut">· ${cl.nome}</span></div>
+    ${r.nota?`<div class="sm mut ell">📝 ${esc(r.nota)}</div>`:''}</div><span class="mut">›</span></div>`;}
+function chartPressao(L,desde,ate,altura=190){if(!L.length)return'<div class="empty">Sem medições no período.</div>';
+  const W=640,H=altura,P={l:38,r:12,t:14,b:26};
+  const ymin=40,ymax=Math.max(160,...L.map(r=>r.sis+15));
+  const span=Math.max(ate-desde,3600e3);
+  const X=t=>P.l+Math.min(1,Math.max(0,(t-desde)/span))*(W-P.l-P.r);
+  const Y=v=>P.t+(1-(v-ymin)/(ymax-ymin))*(H-P.t-P.b);
+  const dcur=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+  let s=`<svg viewBox="0 0 ${W} ${H}" class="chart">`;
+  for(const g of [80,120,140]){if(g<=ymin||g>=ymax)continue;
+    s+=`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="#94a3b8" stroke-opacity=".45" stroke-dasharray="4 4"/><text x="${P.l-6}" y="${Y(g)+4}" font-size="11" fill="#94a3b8" text-anchor="end">${g}</text>`;}
+  const dias=Math.max(1,Math.round(span/864e5)),step=dias<=8?1:Math.ceil(dias/8);
+  for(let i=0;i<=dias;i+=step){const t=desde+i*864e5;if(t>ate+432e5)break;
+    s+=`<text x="${X(Math.min(t,ate))}" y="${H-8}" font-size="11" fill="#94a3b8" text-anchor="middle">${dcur(Math.min(t,ate))}</text>`;}
+  const linha=(campo,cor)=>L.length>1?`<polyline fill="none" stroke="${cor}" stroke-opacity=".65" stroke-width="2" points="${L.map(r=>X(r.ts).toFixed(1)+','+Y(r[campo]).toFixed(1)).join(' ')}"/>`:'';
+  s+=linha('sis','#3b82f6')+linha('dia','#a855f7');
+  L.forEach(r=>{s+=`<circle cx="${X(r.ts).toFixed(1)}" cy="${Y(r.sis).toFixed(1)}" r="4" fill="#3b82f6" stroke="#fff" stroke-width="1.4"><title>${dcur(r.ts)} ${hora(r.ts)} · ${r.sis}/${r.dia} mmHg${r.fc?' · '+r.fc+' bpm':''}</title></circle>`
+    +`<circle cx="${X(r.ts).toFixed(1)}" cy="${Y(r.dia).toFixed(1)}" r="4" fill="#a855f7" stroke="#fff" stroke-width="1.4"><title>${dcur(r.ts)} ${hora(r.ts)} · ${r.sis}/${r.dia} mmHg${r.fc?' · '+r.fc+' bpm':''}</title></circle>`;});
+  s+='</svg>';
+  s+=`<div class="sm mut" style="display:flex;gap:16px"><span><span class="dot" style="background:#3b82f6"></span> Sistólica</span><span><span class="dot" style="background:#a855f7"></span> Diastólica</span></div>`;
+  return s;}
+function rPressao(){if(!pressaoAtiva()){go('inicio');return;}
+  const agora=Date.now(),L=pressaoRegs(),u=L[L.length-1];
+  const st7=statsPressao(pressaoRegs(agora-7*864e5,agora)),st30=statsPressao(pressaoRegs(agora-30*864e5,agora));
+  const mediaCard=(t,st)=>`<div class="card" style="margin:0"><h3>${t}</h3>${st.n
+    ?`<div class="stat"><div class="v">${fmt(st.mediaSis,0)}/${fmt(st.mediaDia,0)}</div><div class="l">média mmHg · ${st.n} medição(ões)${st.mediaFc?' · ❤️ '+fmt(st.mediaFc,0)+' bpm':''}</div></div>`
+    :'<div class="empty">Sem medições.</div>'}</div>`;
+  let h=seletorPressao('pressao');
+  h+='<div class="card"><h3>❤️ Pressão arterial</h3>';
+  if(u){const cl=classePressao(u.sis,u.dia);
+    h+=`<div class="hero"><div><div class="val">${fmt(u.sis,0)}/${fmt(u.dia,0)}</div><div class="un">mmHg</div></div>
+      <div style="flex:1"><span class="pill bg-${cl.k}">${cl.nome}</span>
+      <div class="sm" style="margin-top:6px">${u.fc>0?'❤️ '+fmt(u.fc,0)+' bpm · ':''}${ha(u.ts)} · ${diaNome(u.ts)} às ${hora(u.ts)}</div>
+      ${u.nota?`<div class="sm mut">📝 ${esc(u.nota)}</div>`:''}</div></div>`;}
+  else h+='<div class="empty">Nenhuma medição registrada ainda.<br>Toque em <b>Nova medição</b> para começar.</div>';
+  h+=`<div class="grid2" style="margin-top:12px"><button class="btn pri" style="font-size:16px;padding:14px" onclick="novaPressao()">❤️ Nova medição</button><button class="btn" style="font-size:16px;padding:14px" onclick="abrirRelatorioPressao()">📄 Relatório / PDF</button></div></div>`;
+  h+=`<div class="grid2" style="margin-bottom:12px">${mediaCard('Últimos 7 dias',st7)}${mediaCard('Últimos 30 dias',st30)}</div>`;
+  const L30=pressaoRegs(agora-30*864e5,agora);
+  h+=`<div class="card"><h3>Últimos 30 dias</h3>${chartPressao(L30,agora-30*864e5,agora)}</div>`;
+  h+='<div class="card"><h3>Registros</h3>';
+  if(!L.length)h+='<div class="empty">Nenhum registro ainda.</div>';
+  let dia='';for(const r of [...L].reverse().slice(0,400)){const k=diaKey(r.ts);
+    if(k!==dia){if(dia)h+='</div>';dia=k;h+=`<div class="dayh">${diaNome(r.ts)}</div><div class="list">`;}
+    h+=linhaPressao(r);}
+  if(dia)h+='</div>';
+  h+='</div><p class="sm mut" style="text-align:center">As faixas de cor são só uma referência. Siga sempre a orientação médica.</p>';
+  $('#tab-pressao').innerHTML=h;}
+function novaPressao(id){const r=id?S.pressao.find(x=>x.id===id):null;
+  modal(`<h2>${id?'Editar':'Nova'} medição de pressão ${xBtn}</h2>
+  <div class="grid3">
+    <div><label>Sistólica (mmHg)</label><input id="pSis" class="big" inputmode="numeric" value="${r?r.sis:''}" placeholder="128"></div>
+    <div><label>Diastólica (mmHg)</label><input id="pDia" class="big" inputmode="numeric" value="${r?r.dia:''}" placeholder="82"></div>
+    <div><label>Batimentos (bpm)</label><input id="pFc" class="big" inputmode="numeric" value="${r&&r.fc?r.fc:''}" placeholder="72"></div>
+  </div>
+  <label>Data e hora</label><input id="pTs" type="datetime-local" value="${toLocalInput(r?r.ts:Date.now())}">
+  <label>Observação (opcional)</label><input id="pNota" value="${r?esc(r.nota||''):''}" placeholder="ex.: depois do remédio, em repouso…">
+  <div id="pErro"></div>
+  <div class="row" style="margin-top:14px">${id?`<button class="btn danger" onclick="excluirPressao('${id}')">Excluir</button>`:''}
+  <button class="btn" onclick="fecha()">Cancelar</button>
+  <button class="btn pri" style="flex:2" onclick="salvarPressao(${id?`'${id}'`:'null'})">✓ Salvar medição</button></div>`);}
+function salvarPressao(id){const sis=num($('#pSis').value),dia=num($('#pDia').value),fcTxt=$('#pFc').value.trim(),fc=fcTxt===''?null:num(fcTxt);
+  const ts=fromLocalInput($('#pTs').value),nota=$('#pNota').value.trim();
+  const erro=m=>{$('#pErro').innerHTML=`<div class="alert warn">${m}</div>`;};
+  if(!(sis>=50&&sis<=300))return erro('Confira a sistólica: ela costuma ficar entre 50 e 300 mmHg.');
+  if(!(dia>=30&&dia<=200))return erro('Confira a diastólica: ela costuma ficar entre 30 e 200 mmHg.');
+  if(sis<=dia)return erro('A sistólica (o número maior) precisa ser maior que a diastólica.');
+  if(fc!==null&&!(fc>=30&&fc<=220))return erro('Confira os batimentos: eles costumam ficar entre 30 e 220 bpm — ou deixe em branco.');
+  if(!$('#pTs').value)return erro('Informe a data e a hora da medição.');
+  const o={ts,sis:Math.round(sis),dia:Math.round(dia),fc:fc===null?null:Math.round(fc),nota};
+  if(id){const r=S.pressao.find(x=>x.id===id);if(r)Object.assign(r,o);}
+  else S.pressao.push({id:'p'+uid(),...o});
+  save();fecha();toast('❤️ Medição salva');render();}
+function excluirPressao(id){if(!confirm('Excluir esta medição de pressão?'))return;
+  S.pressao=S.pressao.filter(x=>x.id!==id);save();fecha();toast('Excluída');render();}
+// ---- relatório / mapa de pressão (PDF) ----
+let PR={periodo:'30',de:'',ate:''};
+function abrirRelatorioPressao(){
+  if(!PR.de)PR.de=diaKey(Date.now()-29*864e5);
+  if(!PR.ate)PR.ate=diaKey(Date.now());
+  const chip=(v,t)=>`<button class="chip ${PR.periodo===v?'on':''}" data-pr="${v}" onclick="prPeriodo('${v}')">${t}</button>`;
+  modal(`<h2>📄 Mapa de pressão arterial ${xBtn}</h2>
+  <div class="sm mut">Relatório separado, só das medidas de pressão e batimentos, para guardar ou mandar para a sua médica.</div>
+  <label>Período</label><div class="chips">${chip('7','7 dias')}${chip('30','30 dias')}${chip('90','90 dias')}${chip('tudo','Tudo')}${chip('custom','Escolher datas')}</div>
+  <div id="prDatas" style="display:${PR.periodo==='custom'?'block':'none'}">
+    <div class="grid2"><div><label>De</label><input id="prDe" type="date" value="${PR.de}"></div>
+    <div><label>Até</label><input id="prAte" type="date" value="${PR.ate}"></div></div>
+  </div>
+  <label>Nome que aparece no relatório</label><input id="prNome" value="${esc(S.config.nome||'')}" placeholder="Seu nome">
+  <div id="prErro"></div>
+  <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="relPressaoAcao('ver')">👁️ Ver</button><button class="btn" onclick="relPressaoAcao('share')">↗ Compartilhar</button></div>
+  <button class="btn full" style="margin-top:8px" onclick="relPressaoAcao('baixar')">⬇ Baixar arquivo</button>
+  <div class="sm mut" style="margin-top:8px">Para PDF: abra em “Ver” e toque em “Imprimir / salvar PDF”.</div>`);}
+function prPeriodo(v){PR.periodo=v;
+  $$('#modal .chip[data-pr]').forEach(c=>c.classList.toggle('on',c.dataset.pr===v));
+  const d=$('#prDatas');if(d)d.style.display=v==='custom'?'block':'none';}
+function relatorioPressaoRange(){
+  const agora=Date.now(),d0=new Date();d0.setHours(0,0,0,0);
+  if(PR.periodo==='custom'){
+    const deEl=$('#prDe'),ateEl=$('#prAte');
+    PR.de=deEl?deEl.value:PR.de;PR.ate=ateEl?ateEl.value:PR.ate;
+    const erro=m=>{const e=$('#prErro');if(e)e.innerHTML=`<div class="alert warn">${m}</div>`;toast(m);return null;};
+    if(!PR.de||!PR.ate)return erro('Escolha a data inicial e a data final do relatório.');
+    const desde=new Date(PR.de+'T00:00:00').getTime(),ate=new Date(PR.ate+'T23:59:59').getTime();
+    if(isNaN(desde)||isNaN(ate))return erro('Confira as datas do relatório.');
+    if(desde>ate)return erro('A data inicial está depois da data final. Confira o período.');
+    return{desde,ate,label:'período escolhido'};}
+  if(PR.periodo==='tudo'){const L=pressaoRegs();return{desde:L.length?L[0].ts:0,ate:agora,label:'todo o período'};}
+  const dias=num(PR.periodo)||30;
+  return{desde:d0.getTime()-(dias-1)*864e5,ate:agora,label:'últimos '+dias+' dias'};}
+function gerarRelatorioPressaoHTML(o){
+  const L=pressaoRegs(o.desde,o.ate),st=statsPressao(L);
+  const dfmt=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const logo=`<svg style="flex:0 0 54px" width="54" height="54" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#fff" fill-opacity=".18"/><path d="M71.4 68 A28 28 0 1 1 71.4 32" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path transform="translate(31,30.06) scale(.38)" d="M50 13 C50 13 24 43 24 61 A26 26 0 0 0 76 61 C76 43 50 13 50 13Z" fill="#fb7185"/></svg>`;
+  const kpi=(e,v,l)=>`<div class="kpi"><div class="ke">${e}</div><div class="kv">${v}</div><div class="kl">${l}</div></div>`;
+  const linhas=L.map(r=>{const cl=classePressao(r.sis,r.dia);
+    return `<tr><td>${dfmt(r.ts)}</td><td>${hora(r.ts)}</td><td><span class="pill" style="background:${cl.cor}">${r.sis}/${r.dia}</span></td><td>${r.fc>0?r.fc:'—'}</td><td>${cl.nome}</td><td style="text-align:left">${esc(r.nota||'')}</td></tr>`;}).join('');
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapa de pressão arterial — ${esc(o.nome||'')} ${dfmt(o.desde)} a ${dfmt(o.ate)}</title>
+<style>
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a;background:#f8fafc}
+.wrap{max-width:860px;margin:0 auto;padding:18px}
+.hero{background:linear-gradient(135deg,#1d4ed8,#0891b2);color:#fff;border-radius:22px;padding:22px;display:flex;gap:16px;align-items:center}
+.hero h1{margin:0;font-size:24px}.hero .who{font-size:16px;font-weight:600;margin-top:2px}.hero .per{opacity:.92;font-size:13px;margin-top:4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips span{background:rgba(255,255,255,.18);padding:3px 10px;border-radius:99px;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+.kpi{background:#fff;border-radius:16px;padding:12px;border:1px solid #e2e8f0}
+.ke{font-size:20px}.kv{font-size:24px;font-weight:800;margin-top:2px}.kl{font-size:12px;color:#64748b}
+.card{background:#fff;border-radius:18px;padding:16px 18px;margin:14px 0;border:1px solid #e2e8f0;break-inside:avoid}
+.card h2{margin:0 0 10px;font-size:17px}.chart{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;font-size:13px}th{background:#1d4ed8;color:#fff;padding:9px 8px;text-align:center}td{border-bottom:1px solid #eef2f7;padding:8px;text-align:center;vertical-align:top}
+tr:nth-child(even) td{background:#fafcff}.pill{display:inline-block;min-width:64px;padding:2px 10px;border-radius:99px;color:#fff;font-weight:800}
+.foot{text-align:center;color:#64748b;font-size:11.5px;margin:18px 0 6px}
+.bar{position:sticky;top:0;z-index:5;display:flex;gap:8px;justify-content:center;padding:10px;background:rgba(248,250,252,.92)}.bar button{border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;background:#1d4ed8;color:#fff}
+@media (max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:20px}}
+@media print{body{background:#fff}.bar{display:none}.wrap{padding:0}@page{margin:12mm}}
+</style></head><body>
+${o.barra?'<div class="bar"><button onclick="window.print()">🖨️ Imprimir / salvar PDF</button></div>':''}
+<div class="wrap">
+<header class="hero">${logo}<div><h1>❤️ Mapa de pressão arterial</h1><div class="who">${o.nome?'👤 '+esc(o.nome):''}</div>
+<div class="per">🗓️ ${dfmt(o.desde)} a ${dfmt(o.ate)} · ${esc(o.label||'')}</div>
+<div class="chips"><span>❤️ ${st.n} medição(ões)</span><span>⏱️ gerado em ${dfmt(Date.now())} ${hora(Date.now())}</span></div></div></header>
+${st.n?`<div class="kpis">
+${kpi('❤️',fmt(st.mediaSis,0)+'/'+fmt(st.mediaDia,0),'pressão média (mmHg)')}
+${kpi('💓',st.mediaFc?fmt(st.mediaFc,0)+' bpm':'—','batimentos médios')}
+${kpi('⬇️',st.min.sis+'/'+st.min.dia,'menor pressão')}
+${kpi('⬆️',st.max.sis+'/'+st.max.dia,'maior pressão')}
+${st.manha&&st.noite?kpi('🌅',fmt(st.manha.sis,0)+'/'+fmt(st.manha.dia,0),'média da manhã ('+st.manha.n+')')+kpi('🌙',fmt(st.noite.sis,0)+'/'+fmt(st.noite.dia,0),'média da noite ('+st.noite.n+')'):''}
+</div>
+<section class="card"><h2>📈 Pressão no período</h2>${chartPressao(L,o.desde,Math.max(o.ate,o.desde+3600e3),230)}</section>
+<section class="card"><h2>📒 Medições</h2><table><thead><tr><th>Dia</th><th>Hora</th><th>Pressão (mmHg)</th><th>Batimentos (bpm)</th><th>Faixa</th><th style="text-align:left">Observação</th></tr></thead><tbody>${linhas}</tbody></table></section>`
+:'<section class="card"><h2>Sem medições no período</h2><p>Não há registros de pressão entre as datas escolhidas.</p></section>'}
+<p class="foot">As faixas de cor são apenas uma referência e não são diagnóstico.<br>Gerado pelo app ControlBético · ferramenta de apoio, não substitui a orientação médica.</p>
+</div></body></html>`;}
+function relPressaoAcao(a){
+  let o;
+  if(a==='share2'&&window._prO)o={...window._prO};
+  else{const r=relatorioPressaoRange();if(!r)return;
+    const nomeEl=$('#prNome'),nome=nomeEl?nomeEl.value.trim():(S.config.nome||'');
+    if(nome!==(S.config.nome||'')){S.config.nome=nome;save();}
+    o={...r,nome};}
+  const nomeArq='mapa-pressao-controlbetico-'+diaKey(Date.now())+'.html';
+  if(a==='ver'){const html=gerarRelatorioPressaoHTML({...o,barra:true});fecha();
+    const ov=document.createElement('div');ov.id='prOv';ov.style.cssText='position:fixed;inset:0;z-index:40;background:#fff;display:flex;flex-direction:column';
+    ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:8px 10px;background:#0f172a;color:#fff"><button class="btn sm" onclick="document.getElementById('prOv').remove()">✕ Fechar</button><div style="flex:1;font-weight:700">Mapa de pressão</div><button class="btn sm pri" onclick="const f=document.getElementById('prIf');try{f.contentWindow.print()}catch(e){toast('Use Compartilhar ou Baixar e imprima pelo navegador')}">🖨️ PDF</button><button class="btn sm" onclick="relPressaoAcao('share2')">↗</button></div><iframe id="prIf" style="flex:1;border:0;width:100%"></iframe>`;
+    document.body.appendChild(ov);$('#prIf').srcdoc=html;window._prO=o;return;}
+  const html=gerarRelatorioPressaoHTML({...o,barra:true}),file=new File([html],nomeArq,{type:'text/html'});
+  if((a==='share'||a==='share2')&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Mapa de pressão arterial',text:'Mapa de pressão arterial'}).catch(()=>{});return;}
+  baixar(nomeArq,html,'text/html');toast(a==='baixar'?'Mapa de pressão baixado':'Compartilhar não disponível aqui — arquivo baixado');}
 
 // ===================== RELATÓRIO PROFISSIONAL (HTML para ver, imprimir/PDF e compartilhar) =====================
 const RC={low:'#7c3aed',ok:'#15803d',hi:'#f59e0b',vhi:'#b91c1c'},RN={low:'Baixa',ok:'No alvo',hi:'Alta',vhi:'Muito alta'};
@@ -1116,7 +1332,11 @@ function gerarXLSX(dias){const c=S.config,ate=Date.now(),d0=new Date();d0.setHou
   S.insulinas.filter(i=>i.ativa).forEach(i=>rs.push({c:[T(i.nome,XS.lbl),T((i.tipo==='bolus'?'rápida (calculada)':'basal')+(Object.entries(i.fixas||{}).filter(([,v])=>num(v)>0).length?' · '+Object.entries(i.fixas).filter(([,v])=>num(v)>0).map(([k,v])=>(ref(k)?.nome||k)+' '+fmt(v)+' UI').join(' · '):''))]}));
   rs.push({c:[]});rs.push({c:[T('Cores da glicemia: roxo = baixa · verde = no alvo · amarelo = alta · vermelho = muito alta. As abas “Registros”, “Alimentos” e “Por dia” têm todos os detalhes.',XS.sub)]});
   const shRes=xSheet(rs,{larg:[40,16,12,12]});
-  return xBook([{nome:'Resumo',xml:shRes},{nome:'Registros',xml:shReg,filtro:`A1:${colL(nc-1)}${Math.max(rows.length,2)}`},{nome:'Alimentos',xml:shAl,filtro:`A1:G${Math.max(rA.length,2)}`},{nome:'Por dia',xml:shDia}]);}
+  const PRS=pressaoAtiva()?pressaoRegs(desde,ate):[];
+  const rP=[{h:30,c:['Data','Dia','Hora','Sistólica (mmHg)','Diastólica (mmHg)','Pressão','Batimentos (bpm)','Faixa','Observações'].map(t=>T(t,XS.head))}];
+  PRS.forEach(r=>{const cl=classePressao(r.sis,r.dia);rP.push({c:[N(xDate(r.ts),XS.date),T(new Date(r.ts).toLocaleDateString('pt-BR',{weekday:'short'})),N(xTime(r.ts),XS.time),N(r.sis,XS.n0),N(r.dia,XS.n0),T(r.sis+'/'+r.dia),N(r.fc||null,XS.n0),T(cl.nome),T(r.nota||'',XS.wrap)]});});
+  const shPressao=PRS.length?xSheet(rP,{larg:[12,8,8,14,15,11,15,13,32],congela:1,filtro:`A1:I${Math.max(rP.length,2)}`}):null;
+  return xBook([{nome:'Resumo',xml:shRes},{nome:'Registros',xml:shReg,filtro:`A1:${colL(nc-1)}${Math.max(rows.length,2)}`},{nome:'Alimentos',xml:shAl,filtro:`A1:G${Math.max(rA.length,2)}`},{nome:'Por dia',xml:shDia},...(shPressao?[{nome:'Pressão arterial',xml:shPressao,filtro:`A1:I${Math.max(rP.length,2)}`}]:[])]);}
 const dfR=t=>new Date(t).toLocaleDateString('pt-BR');
 function exportXLSX(){const blob=gerarXLSX(HP===1?1:HP),nome='controlbetico-'+diaKey(Date.now())+'.xlsx',a=document.createElement('a');
   const file=new File([blob],nome,{type:blob.type});
