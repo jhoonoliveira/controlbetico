@@ -308,7 +308,6 @@ function rInicio(){
   const a=insulinaAtiva();
   if(a.ui>=0.1)h+=`<div class="alert info">💧 Insulina rápida ainda ativa: <b>~${fmt(a.ui,1)} UI</b> — age ${ateQuando(a.fim)} (última ${fmt(a.ult.ui,1)} UI às ${hora(a.ult.ts)}).</div>`;
   h+=alertasEstoque();
-  h+=cardPressaoInicio();
   // hoje
   const hoje0=new Date();hoje0.setHours(0,0,0,0);const T=S.registros.filter(r=>r.ts>=hoje0.getTime()).sort((a,b)=>a.ts-b.ts);
   h+=`<div class="card"><h3>Hoje <span class="mut sm">${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})}</span>${aj('Marca sozinho quando você salva uma medição ou refeição. Toque numa insulina para marcar ou desmarcar. Errou algo? Toque em ✏️ para corrigir.')}</h3><div class="list">`;
@@ -328,6 +327,7 @@ function rInicio(){
   if(!S.refeicoes.length)h+=`<div class="sm mut">Cadastre seus momentos do dia (refeições/horários) em <b>Ajustes → Momentos do dia</b> para ver o painel aqui.</div>`;
   const semRef=T.filter(r=>!ref(r.refeicao));if(semRef.length)h+=semRef.map(r=>linhaRegistro(r)).join('');
   h+='</div></div>';
+  h+=cardPressaoInicio();
   // 7 dias
   const st=stats(Date.now()-7*864e5);
   h+=`<div class="card"><h3>Últimos 7 dias <button class="btn sm" onclick="go('hist')">Ver mais</button></h3>`;
