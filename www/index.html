@@ -874,11 +874,18 @@ function seletorPressao(atual){if(!pressaoAtiva())return'';
   return `<div class="chips" style="margin-bottom:10px"><button class="chip ${atual==='hist'?'on':''}" onclick="go('hist')">🩸 Glicemia</button><button class="chip ${atual==='pressao'?'on':''}" onclick="go('pressao')">❤️ Pressão</button></div>`;}
 function cardPressaoInicio(){if(!pressaoAtiva())return'';
   const L=pressaoRegs(),u=L[L.length-1];
+  const hoje0=new Date();hoje0.setHours(0,0,0,0);
+  const deHoje=L.filter(r=>r.ts>=hoje0.getTime());
   let h=`<div class="card"><h3>❤️ Pressão arterial <button class="btn sm" onclick="go('pressao')">Ver tudo</button></h3>`;
-  if(u){const cl=classePressao(u.sis,u.dia);
+  if(deHoje.length){
+    // prévia do dia: só as medições feitas, até 3 (as mais recentes), sem espaços vazios
+    h+='<div class="list">'+deHoje.slice(-3).map(linhaPressao).join('')+'</div>';
+    if(deHoje.length>3)h+=`<div class="sm mut" style="margin-top:6px">+${deHoje.length-3} medição(ões) hoje — toque em Ver tudo para ver todas.</div>`;}
+  else if(u){const cl=classePressao(u.sis,u.dia);
     h+=`<div class="hero"><div><div class="val">${fmt(u.sis,0)}/${fmt(u.dia,0)}</div><div class="un">mmHg</div></div>
       <div style="flex:1"><span class="pill bg-${cl.k}">${cl.nome}</span>
-      <div class="sm" style="margin-top:6px">${u.fc>0?'❤️ '+fmt(u.fc,0)+' bpm · ':''}${ha(u.ts)} · ${diaNome(u.ts)} às ${hora(u.ts)}</div></div></div>`;}
+      <div class="sm" style="margin-top:6px">${u.fc>0?'❤️ '+fmt(u.fc,0)+' bpm · ':''}${ha(u.ts)} · ${diaNome(u.ts)} às ${hora(u.ts)}</div></div></div>
+      <div class="sm mut" style="margin-top:6px">Nenhuma medição hoje ainda.</div>`;}
   else h+='<div class="empty">Nenhuma medição de pressão registrada ainda.</div>';
   h+=`<button class="btn pri full" style="margin-top:12px;font-size:16px" onclick="novaPressao()">❤️ Registrar pressão</button></div>`;
   return h;}
