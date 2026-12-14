@@ -922,7 +922,8 @@ function rPressao(){if(!pressaoAtiva()){go('inicio');return;}
       <div class="sm" style="margin-top:6px">${u.fc>0?'❤️ '+fmt(u.fc,0)+' bpm · ':''}${ha(u.ts)} · ${diaNome(u.ts)} às ${hora(u.ts)}</div>
       ${u.nota?`<div class="sm mut">📝 ${esc(u.nota)}</div>`:''}</div></div>`;}
   else h+='<div class="empty">Nenhuma medição registrada ainda.<br>Toque em <b>Nova medição</b> para começar.</div>';
-  h+=`<div class="grid2" style="margin-top:12px"><button class="btn pri" style="font-size:16px;padding:14px" onclick="novaPressao()">❤️ Nova medição</button><button class="btn" style="font-size:16px;padding:14px" onclick="abrirRelatorioPressao()">📄 Relatório / PDF</button></div></div>`;
+  h+=`<div class="grid2" style="margin-top:12px"><button class="btn pri" style="font-size:16px;padding:14px" onclick="novaPressao()">❤️ Nova medição</button><button class="btn" style="font-size:16px;padding:14px" onclick="abrirRelatorioPressao()">📄 Relatório / PDF</button></div>
+  <button class="btn full" style="margin-top:8px" onclick="importarPressaoCSV()">⬆ Importar medições de arquivo CSV</button></div>`;
   h+=`<div class="grid2" style="margin-bottom:12px">${mediaCard('Últimos 7 dias',st7)}${mediaCard('Últimos 30 dias',st30)}</div>`;
   const L30=pressaoRegs(agora-30*864e5,agora);
   h+=`<div class="card"><h3>Últimos 30 dias</h3>${chartPressao(L30,agora-30*864e5,agora)}</div>`;
@@ -961,6 +962,68 @@ function salvarPressao(id){const sis=num($('#pSis').value),dia=num($('#pDia').va
   save();fecha();toast('❤️ Medição salva');render();}
 function excluirPressao(id){if(!confirm('Excluir esta medição de pressão?'))return;
   S.pressao=S.pressao.filter(x=>x.id!==id);save();fecha();toast('Excluída');render();}
+
+// ---- importar medições de arquivo CSV (ex.: exportado de outro app de pressão) ----
+// Aceita colunas DATE,TIME,SYS,DIA,PUL (e nomes equivalentes em português).
+// A coluna de status/classificação do arquivo é ignorada: a faixa é calculada
+// pelos critérios do próprio app (classePressao). Não duplica medições iguais.
+function parseLinhaCSV(linha,sep){const out=[];let cur='',aspas=false;
+  for(let i=0;i<linha.length;i++){const c=linha[i];
+    if(aspas){if(c==='"'){if(linha[i+1]==='"'){cur+='"';i++;}else aspas=false;}else cur+=c;}
+    else if(c==='"')aspas=true;
+    else if(c===sep){out.push(cur);cur='';}
+    else cur+=c;}
+  out.push(cur);return out.map(s=>s.trim());}
+function parseCSVPressao(texto){
+  const linhas=String(texto||'').replace(/^﻿/,'').split(/\r\n|\r|\n/).filter(l=>l.trim()!=='');
+  if(linhas.length<2)return{regs:[],invalidas:0,erro:'O arquivo está vazio ou só tem o cabeçalho.'};
+  const sep=(linhas[0].match(/;/g)||[]).length>(linhas[0].match(/,/g)||[]).length?';':',';
+  const cab=parseLinhaCSV(linhas[0],sep).map(h=>norm(h).replace(/[^a-z]/g,''));
+  const col=(...nomes)=>cab.findIndex(h=>nomes.includes(h));
+  const iData=col('date','data'),iHora=col('time','hora'),iSis=col('sys','sistolica','sistole'),
+        iDia=col('dia','diastolica','diastole'),iFc=col('pul','pulso','batimentos','fc','bpm','heartrate'),
+        iNota=col('tags','tag','observacao','observacoes','nota','notas','obs');
+  if(iData<0||iSis<0||iDia<0)return{regs:[],invalidas:0,erro:'Não reconheci as colunas do arquivo. Esperado algo como DATE,TIME,SYS,DIA,PUL.'};
+  const regs=[];let invalidas=0;
+  for(const linha of linhas.slice(1)){
+    const c=parseLinhaCSV(linha,sep);
+    let ano,mes,dia;
+    const ds=String(c[iData]||'').trim();
+    let m=ds.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if(m){dia=+m[1];mes=+m[2];ano=+m[3];}
+    else{m=ds.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m){ano=+m[1];mes=+m[2];dia=+m[3];}}
+    const hm=String(iHora>=0?c[iHora]||'':'').match(/(\d{1,2}):(\d{2})/);
+    const sis=Math.round(num(c[iSis])),diaV=Math.round(num(c[iDia]));
+    const fcTxt=iFc>=0?String(c[iFc]||'').trim():'',fc=fcTxt===''?null:Math.round(num(fcTxt));
+    if(!ano||!(sis>=50&&sis<=300)||!(diaV>=30&&diaV<=200)||sis<=diaV||(fc!==null&&!(fc>=30&&fc<=220))){invalidas++;continue;}
+    const ts=new Date(ano,mes-1,dia,hm?+hm[1]:12,hm?+hm[2]:0).getTime();
+    if(isNaN(ts)){invalidas++;continue;}
+    regs.push({ts,sis,dia:diaV,fc,nota:iNota>=0?String(c[iNota]||'').trim():''});}
+  regs.sort((a,b)=>a.ts-b.ts);
+  return{regs,invalidas};}
+function importarPressaoCSV(){
+  const inp=document.createElement('input');inp.type='file';inp.accept='.csv,text/csv,text/plain';
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;
+    const rd=new FileReader();
+    rd.onload=()=>{try{
+      const r=parseCSVPressao(rd.result);
+      if(r.erro){alert(r.erro);return;}
+      if(!r.regs.length){alert('Nenhuma medição válida encontrada no arquivo.');return;}
+      const chave=x=>x.ts+'|'+x.sis+'|'+x.dia+'|'+(x.fc||'');
+      const existentes=new Set(pressaoRegs().map(chave));
+      const novas=r.regs.filter(x=>{const k=chave(x);if(existentes.has(k))return false;existentes.add(k);return true;});
+      const repetidas=r.regs.length-novas.length;
+      const dfmt=t=>new Date(t).toLocaleDateString('pt-BR');
+      if(!novas.length){alert(`Todas as ${r.regs.length} medições do arquivo já estão no app. Nada foi duplicado.`);return;}
+      const msg=`Importar ${novas.length} medição(ões) de pressão, de ${dfmt(novas[0].ts)} a ${dfmt(novas[novas.length-1].ts)}?`
+        +(repetidas?`\n\n${repetidas} já existia(m) no app e não será(ão) duplicada(s).`:'')
+        +(r.invalidas?`\n\n${r.invalidas} linha(s) inválida(s) será(ão) ignorada(s).`:'');
+      if(!confirm(msg))return;
+      novas.forEach(x=>S.pressao.push({id:'p'+uid(),...x}));
+      save();toast(`❤️ ${novas.length} medição(ões) importada(s)`);go('pressao');
+    }catch(e){alert('Não consegui ler esse arquivo CSV.');}};
+    rd.readAsText(f);};
+  inp.click();}
 // ---- relatório / mapa de pressão (PDF) ----
 let PR={periodo:'30',de:'',ate:''};
 function abrirRelatorioPressao(){
