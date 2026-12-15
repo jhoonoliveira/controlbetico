@@ -1768,7 +1768,7 @@ async function verificaAtualizacao(manual,abertura){if(!NAT||!CBN.Updater||_updR
   _updRodando=true;localStorage.setItem('cb_upd_chk',Date.now());
   try{const r=await fetch(URL_ATUALIZA+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);const u=await r.json();
     console.log('CB_UPD remoto='+u.versao+' nativo='+u.nativo+' | local='+VER.versao+' nativo='+VER.nativo);
-    if(num(u.nativo)>num(VER.nativo)){avisoApk(u,manual);return;}
+    if(num(u.nativo)>num(VER.nativo)){avisoApk(u,manual||abertura);return;}
     if(cmpVer(u.versao,VER.versao)<=0){if(manual)toast('✓ Você já está na versão mais recente ('+VER.versao+')');return;}
     let id=localStorage.getItem('cb_upd_pronta')===u.versao?localStorage.getItem('cb_upd_id'):null;
     if(id){try{const l=await CBN.Updater.list();if(!(l.bundles||[]).some(b=>b.id===id))id=null;}catch(e){}}
@@ -1791,11 +1791,10 @@ function verNovidades(){const n=notasNovas();modal(`<h2>O que mudou ${xBtn}</h2>
   <button class="btn pri full" style="margin-top:8px" onclick="fecha();aplicaAtualizacao()">Atualizar agora</button>`);}
 async function aplicaAtualizacao(){const id=localStorage.getItem('cb_upd_id');if(!id){verificaAtualizacao(true);return;}
   toast('Atualizando…');try{await CBN.Updater.set({id});}catch(e){console.log('CB_UPD_ERRO set '+(e&&e.message||e));localStorage.removeItem('cb_upd_id');localStorage.removeItem('cb_upd_pronta');toast('Não consegui aplicar — vou baixar de novo');verificaAtualizacao(true);}}
-function avisoApk(u,manual){
-  let b=document.getElementById('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.className='updbar';const h=document.querySelector('header');h.parentNode.insertBefore(b,h.nextSibling);}
-  b.innerHTML=`<span style="flex:1">⬆️ Nova versão <b>${esc(u.versao)}</b> disponível — precisa instalar</span>
-   <button class="btn sm pri" onclick="window.open('${esc(u.apk)}','_system')">Baixar</button>`;
-  if(!manual)return;
+// APK novo só em caso específico (mudança na parte nativa): aviso embaixo da tela,
+// como sempre foi. A barrinha azul é só da atualização rápida, com botão Atualizar.
+function avisoApk(u,mostrar){
+  if(!mostrar)return;
   modal(`<h2>⬆️ Nova versão do app ${xBtn}</h2><p>A versão <b>${esc(u.versao)}</b> traz mudanças que precisam de uma instalação rápida (seus dados continuam no celular).</p>
   <ol class="sm" style="line-height:1.6;padding-left:18px"><li>Toque em <b>Baixar</b> e espere o download terminar.</li><li>Abra o arquivo baixado e toque em <b>Instalar</b> (ou “Atualizar”).</li></ol>
   <button class="btn pri" style="width:100%;margin-top:8px" onclick="window.open('${esc(u.apk)}','_system');fecha()">⬇️ Baixar nova versão</button>`);}
