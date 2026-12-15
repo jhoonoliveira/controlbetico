@@ -846,7 +846,7 @@ async function testeOCR(){testePDF();toast('Testando o leitor de rótulo…');co
     _ocrProg=m=>{if(st)st.innerHTML='Testando o leitor… '+esc(m.status)+(m.progress?' '+Math.round(m.progress*100)+'%':'');};
     const w=await workerOCR();const {data}=await comPrazo(w.recognize(cv),60000,'tempo');const ok=/21/.test(data.text)&&/carbo/i.test(data.text);
     const msg=(ok?'✅ Leitor OK':'⚠️ Leitor respondeu, mas leu diferente')+' ('+((Date.now()-t0)/1000).toFixed(1)+' s)';console.log('CB_OCR '+msg+' | '+data.text.replace(/\s+/g,' ').slice(0,80));
-    modal(`<h2>Leitor de rótulo ${xBtn}</h2><p>${esc(msg)}</p>${window.__cbPdfImg?`<p>PDF de teste, 1ª página:</p><img src="data:image/png;base64,${window.__cbPdfImg}" style="width:100%;border:1px solid #ccc;border-radius:8px">`:''}`);}
+    modal(`<h2>Leitor de rótulo ${xBtn}</h2><p>${esc(msg)}</p>${window.__cbPdfImg?`<p>PDF de teste, páginas 1 e 2:</p><div style="display:flex;gap:8px">${window.__cbPdfImg.split('|').map(s=>`<img src="data:image/png;base64,${s}" style="width:49%;border:1px solid #ccc;border-radius:8px">`).join('')}</div>`:''}`);}
   catch(e){const msg='❌ Leitor falhou: '+(e&&e.message||e);console.log('CB_OCR '+msg);modal(`<h2>Leitor de rótulo ${xBtn}</h2><p>${esc(msg)}</p>`);}
   finally{_ocrProg=null;}}
 
