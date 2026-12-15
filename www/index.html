@@ -1046,9 +1046,8 @@ function abrirRelatorioPressao(){
   </div>
   <label>Nome que aparece no relatório</label><input id="prNome" value="${esc(S.config.nome||'')}" placeholder="Seu nome">
   <div id="prErro"></div>
-  <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="relPressaoAcao('ver')">👁️ Ver</button><button class="btn" onclick="relPressaoAcao('share')">↗ Compartilhar</button></div>
-  <button class="btn full" style="margin-top:8px" onclick="relPressaoAcao('baixar')">⬇ Baixar arquivo</button>
-  <div class="sm mut" style="margin-top:8px">Para PDF: abra em “Ver” e toque em “Enviar” para salvar/compartilhar o arquivo; ele abre no navegador, onde dá para imprimir / salvar em PDF.</div>`);}
+  <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="relPressaoAcao('ver')">👁️ Ver</button><button class="btn" onclick="relPressaoAcao('pdf')">↗ Enviar PDF</button></div>
+  <button class="btn full" style="margin-top:8px" onclick="relPressaoAcao('imprimir')">🖨️ Imprimir</button>`);}
 function prPeriodo(v){PR.periodo=v;
   $$('#modal .chip[data-pr]').forEach(c=>c.classList.toggle('on',c.dataset.pr===v));
   const d=$('#prDatas');if(d)d.style.display=v==='custom'?'block':'none';}
@@ -1110,21 +1109,35 @@ ${st.manha&&st.noite?kpi('🌅',fmt(st.manha.sis,0)+'/'+fmt(st.manha.dia,0),'mé
 :'<section class="card"><h2>Sem medições no período</h2><p>Não há registros de pressão entre as datas escolhidas.</p></section>'}
 <p class="foot">As faixas de cor são apenas uma referência e não são diagnóstico.<br>Gerado pelo app ControlBético · ferramenta de apoio, não substitui a orientação médica.</p>
 </div></body></html>`;}
+// Imprimir e gerar PDF: no app Android usa a ponte nativa CBPrint (MainActivity);
+// no navegador, abre o relatório numa janela e chama a impressão dela.
+function imprimirHTML(html,titulo){
+  if(window.CBPrint){CBPrint.imprimirHtml(html,titulo);return;}
+  const w=window.open('','_blank');
+  if(w){w.document.write(html);w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},400);}
+  else toast('Permita janelas pop-up para imprimir');}
+function enviarPDF(html,titulo,nomeArq){
+  if(window.CBPrint){toast('Gerando PDF…');CBPrint.gerarPdfHtml(html,titulo,nomeArq);return;}
+  imprimirHTML(html,titulo);}
+window.__cbPdfPronto=async uri=>{
+  if(!uri){toast('Não consegui gerar o PDF');return;}
+  try{await CBN.Share.share({title:'Relatório ControlBético',files:[uri],dialogTitle:'Enviar PDF'});}
+  catch(e){if(!/cancel/i.test(String(e&&e.message)))toast('Não consegui compartilhar o PDF');}};
 function relPressaoAcao(a){
   let o;
-  if(a==='share2'&&window._prO)o={...window._prO};
+  if((a==='pdf'||a==='imprimir')&&window._prO&&!$('#prNome'))o={...window._prO};
   else{const r=relatorioPressaoRange();if(!r)return;
     const nomeEl=$('#prNome'),nome=nomeEl?nomeEl.value.trim():(S.config.nome||'');
     if(nome!==(S.config.nome||'')){S.config.nome=nome;save();}
     o={...r,nome};}
-  const nomeArq='mapa-pressao-controlbetico-'+diaKey(Date.now())+'.html';
+  const nomeArq='mapa-pressao-controlbetico-'+diaKey(Date.now())+'.pdf';
   if(a==='ver'){const html=gerarRelatorioPressaoHTML({...o,barra:!NAT});fecha();
     const ov=document.createElement('div');ov.id='prOv';ov.style.cssText='position:fixed;inset:0;z-index:40;background:#fff;display:flex;flex-direction:column';
-    ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:calc(8px + var(--st)) 10px 8px;background:#0f172a;color:#fff"><button class="btn sm" onclick="document.getElementById('prOv').remove()">✕ Fechar</button><div style="flex:1;font-weight:700">Mapa de pressão</div><button class="btn sm pri" onclick="if(NAT)relPressaoAcao('share2');else{const f=document.getElementById('prIf');try{f.contentWindow.print()}catch(e){toast('Use Compartilhar ou Baixar e imprima pelo navegador')}}">${NAT?'↗ Enviar':'🖨️ PDF'}</button><button class="btn sm" onclick="relPressaoAcao('share2')">↗</button></div><iframe id="prIf" style="flex:1;border:0;width:100%"></iframe>`;
+    ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:calc(8px + var(--st)) 10px 8px;background:#0f172a;color:#fff"><button class="btn sm" onclick="document.getElementById('prOv').remove()">✕ Fechar</button><div style="flex:1;font-weight:700">Mapa de pressão</div><button class="btn sm" onclick="relPressaoAcao('imprimir')">🖨️ Imprimir</button><button class="btn sm pri" onclick="relPressaoAcao('pdf')">↗ PDF</button></div><iframe id="prIf" style="flex:1;border:0;width:100%"></iframe>`;
     document.body.appendChild(ov);$('#prIf').srcdoc=html;window._prO=o;return;}
-  const html=gerarRelatorioPressaoHTML({...o,barra:true}),file=new File([html],nomeArq,{type:'text/html'});
-  if((a==='share'||a==='share2')&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Mapa de pressão arterial',text:'Mapa de pressão arterial'}).catch(()=>{});return;}
-  baixar(nomeArq,html,'text/html');toast(a==='baixar'?'Mapa de pressão baixado':'Compartilhar não disponível aqui — arquivo baixado');}
+  const html=gerarRelatorioPressaoHTML({...o,barra:false});
+  if(a==='imprimir'){imprimirHTML(html,'Mapa de pressão arterial');return;}
+  enviarPDF(html,'Mapa de pressão arterial',nomeArq);}
 
 // ===================== RELATÓRIO PROFISSIONAL (HTML para ver, imprimir/PDF e compartilhar) =====================
 const RC={low:'#7c3aed',ok:'#15803d',hi:'#f59e0b',vhi:'#b91c1c'},RN={low:'Baixa',ok:'No alvo',hi:'Alta',vhi:'Muito alta'};
@@ -1279,20 +1292,18 @@ function abrirRelatorio(){RP.dias=HP===1?7:HP;modal(`<h2>📄 Relatório complet
   <label>Período</label><div class="chips">${[[7,'7 dias'],[14,'14 dias'],[30,'30 dias'],[60,'60 dias'],[90,'90 dias']].map(([v,t])=>`<button class="chip ${RP.dias===v?'on':''}" onclick="RP.dias=${v};$$('#modal .chips .chip').forEach(c=>c.classList.remove('on'));this.classList.add('on')">${t}</button>`).join('')}</div>
   <label>Nome que aparece no relatório</label><input id="rpNome" value="${esc(S.config.nome||'')}" placeholder="Seu nome">
   <div class="setrow"><div class="t">Incluir diário detalhado (dia a dia)</div><label class="sw"><input type="checkbox" ${RP.tabela?'checked':''} onchange="RP.tabela=this.checked"><span></span></label></div>
-  <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="relAcao('ver')">👁️ Ver</button><button class="btn" onclick="relAcao('share')">↗ Compartilhar</button></div>
-  <button class="btn full" style="margin-top:8px" onclick="relAcao('baixar')">⬇ Baixar arquivo</button>
-  <div class="sm mut" style="margin-top:8px;text-align:right">Como salvar em PDF${aj("Para PDF: abra em “Ver” e toque em “Enviar” para salvar/compartilhar o arquivo; ele abre no navegador, onde dá para usar Imprimir → Salvar como PDF.")}</div>`);}
-function relAcao(a){const nome=$('#rpNome').value.trim();if(nome!==(S.config.nome||'')){S.config.nome=nome;save();}
-  const o={dias:RP.dias,nome,tabela:RP.tabela},nomeArq='relatorio-controlbetico-'+diaKey(Date.now())+'.html';
+  <div class="grid2" style="margin-top:12px"><button class="btn pri" onclick="relAcao('ver')">👁️ Ver</button><button class="btn" onclick="relAcao('pdf')">↗ Enviar PDF</button></div>
+  <button class="btn full" style="margin-top:8px" onclick="relAcao('imprimir')">🖨️ Imprimir</button>`);}
+function relAcao(a){const nomeEl=$('#rpNome'),nome=nomeEl?nomeEl.value.trim():(S.config.nome||'');if(nome!==(S.config.nome||'')){S.config.nome=nome;save();}
+  const o={dias:RP.dias,nome,tabela:RP.tabela},nomeArq='relatorio-controlbetico-'+diaKey(Date.now())+'.pdf';
   if(a==='ver'){const html=gerarRelatorioHTML({...o,barra:!NAT});fecha();
     const ov=document.createElement('div');ov.id='relOv';ov.style.cssText='position:fixed;inset:0;z-index:40;background:#fff;display:flex;flex-direction:column';
-    ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:calc(8px + var(--st)) 10px 8px;background:#0f172a;color:#fff"><button class="btn sm" onclick="document.getElementById('relOv').remove()">✕ Fechar</button><div style="flex:1;font-weight:700">Relatório</div><button class="btn sm pri" onclick="const f=document.getElementById('relIf');try{f.contentWindow.print()}catch(e){relAcao2()}">🖨️ PDF</button><button class="btn sm" onclick="relAcao('share2')">↗</button></div><iframe id="relIf" style="flex:1;border:0;width:100%"></iframe>`;
+    ov.innerHTML=`<div style="display:flex;gap:8px;align-items:center;padding:calc(8px + var(--st)) 10px 8px;background:#0f172a;color:#fff"><button class="btn sm" onclick="document.getElementById('relOv').remove()">✕ Fechar</button><div style="flex:1;font-weight:700">Relatório</div><button class="btn sm" onclick="relAcao('imprimir')">🖨️ Imprimir</button><button class="btn sm pri" onclick="relAcao('pdf')">↗ PDF</button></div><iframe id="relIf" style="flex:1;border:0;width:100%"></iframe>`;
     document.body.appendChild(ov);$('#relIf').srcdoc=html;window._relO=o;return;}
-  if(a==='share2'){Object.assign(o,window._relO||{});}
-  const html=gerarRelatorioHTML({...o,barra:true}),file=new File([html],nomeArq,{type:'text/html'});
-  if((a==='share'||a==='share2')&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Relatório ControlBético',text:'Relatório de glicemia'}).catch(()=>{});return;}
-  baixar(nomeArq,html,'text/html');if(a!=='baixar')toast('Compartilhar não disponível aqui — arquivo baixado');else toast('Relatório baixado');}
-function relAcao2(){toast('Use o botão Compartilhar ou Baixar e imprima pelo navegador');}
+  if(a==='pdf'||a==='imprimir')Object.assign(o,window._relO||{});
+  const html=gerarRelatorioHTML({...o,barra:false});
+  if(a==='imprimir'){imprimirHTML(html,'Relatório ControlBético');return;}
+  enviarPDF(html,'Relatório ControlBético',nomeArq);}
 
 // ===================== PLANILHA EXCEL (.xlsx) FORMATADA — gerada no próprio aparelho =====================
 const _crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
@@ -1709,9 +1720,6 @@ function iniciaNativo(){if(!NAT)return;
   // arquivos: troca downloads por compartilhar
   baixar=(nome,conteudo,tipo)=>compartilhaArquivo(nome,conteudo,tipo);
   exportXLSX=function(){compartilhaArquivo('controlbetico-'+diaKey(Date.now())+'.xlsx',gerarXLSX(HP===1?1:HP));};
-  const _relAcao=relAcao;relAcao=function(a){if(a==='ver'){_relAcao(a);setTimeout(()=>{const ov=document.getElementById('relOv');if(ov){const bt=[...ov.querySelectorAll('button')].find(x=>x.textContent.includes('PDF'));if(bt){bt.textContent='↗ Enviar';bt.onclick=()=>relAcao('share');}}},50);return;}const nome=$('#rpNome')?$('#rpNome').value.trim():(S.config.nome||'');if(nome!==(S.config.nome||'')){S.config.nome=nome;save();}
-    const o={...(window._relO||{}),dias:RP.dias,nome,tabela:RP.tabela,barra:false};compartilhaArquivo('relatorio-controlbetico-'+diaKey(Date.now())+'.html',gerarRelatorioHTML(o),'text/html');};
-  relAcao2=()=>relAcao('share');
   // leitor de rótulo e de código usam arquivos embutidos (funciona sem internet)
   window.OCR_LOCAL=true;
   // botão voltar do Android
