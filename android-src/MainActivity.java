@@ -3,6 +3,8 @@ package com.controlbetico.app;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfDocument;
@@ -66,7 +68,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
                 final int alturaTotal = Math.max(webView.getMeasuredHeight(), alturaPagina);
                 webView.layout(0, 0, largura, alturaTotal);
-                webView.postDelayed(() -> {
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     final File arquivo = new File(getCacheDir(), nomeArquivo);
                     final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
                     try {
@@ -88,7 +90,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                             documento.writeTo(saida);
                         }
                         avisarPdfPronto(arquivo);
-                    } catch (IOException e) {
+                    } catch (Exception e) {
                         Log.e("ControlBetico", "Falha ao gerar PDF", e);
                         avisarPdfPronto(null);
                     } finally {
