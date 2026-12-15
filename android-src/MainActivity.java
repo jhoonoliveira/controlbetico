@@ -5,7 +5,12 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
+import android.os.ParcelFileDescriptor;
+import android.util.Base64;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfDocument;
 import android.print.PrintAttributes;
@@ -42,7 +47,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         /** Abre a tela de impressão do Android com o HTML do relatório. */
         @JavascriptInterface
         public void imprimirHtml(final String html, final String titulo) {
-            runOnUiThread(() -> carregar(html, webView -> {
+            runOnUiThread(() -> carregar(html, false, webView -> {
                 PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                 if (pm != null) {
                     pm.print(titulo, webView.createPrintDocumentAdapter(titulo), null);
@@ -53,7 +58,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         /** Gera o PDF do relatório na pasta de cache e avisa o JavaScript com o caminho. */
         @JavascriptInterface
         public void gerarPdfHtml(final String html, final String titulo, final String nomeArquivo) {
-            runOnUiThread(() -> carregar(html, webView -> {
+            runOnUiThread(() -> carregar(html, true, webView -> {
                 // Os callbacks do PrintDocumentAdapter não são públicos, então o PDF
                 // é desenhado página a página com o PrintedPdfDocument.
                 final PrintAttributes attrs = new PrintAttributes.Builder()
@@ -64,7 +69,8 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 // A página do PDF é em pontos (A4 = 595x842) e a WebView em pixels:
                 // sem escalar, o conteúdo sai gigante e cortado. Com margem de 36pt,
                 // igual ao modo imprimir.
-                final int largura = 794;               // largura de layout do relatório (px)
+                final float densidade = getResources().getDisplayMetrics().density;
+                final int largura = Math.round(794 * densidade);  // 794px CSS em pixels do aparelho
                 final float margem = 36f;              // pt
                 final float escala = (595f - 2 * margem) / largura;
                 final int alturaPagina = (int) ((842f - 2 * margem) / escala);  // px por página
@@ -108,15 +114,47 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 }, 350);
             }));
         }
+
+        /** Desenha a 1ª página do PDF gerado e devolve a imagem (autoteste visual). */
+        @JavascriptInterface
+        public void renderizarPrimeiraPagina(final String nomeArquivo) {
+            new Thread(() -> {
+                String b64 = "";
+                try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(
+                        new File(getCacheDir(), nomeArquivo), ParcelFileDescriptor.MODE_READ_ONLY);
+                     PdfRenderer renderer = new PdfRenderer(fd)) {
+                    PdfRenderer.Page pagina = renderer.openPage(0);
+                    Bitmap bmp = Bitmap.createBitmap(446, 631, Bitmap.Config.ARGB_8888);
+                    bmp.eraseColor(Color.WHITE);
+                    pagina.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    pagina.close();
+                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                    b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                } catch (Exception e) {
+                    Log.e("ControlBetico", "Falha ao renderizar PDF", e);
+                }
+                final String resultado = b64;
+                runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(
+                        "window.__cbPdfImagem && window.__cbPdfImagem('" + resultado + "')", null));
+            }).start();
+        }
     }
 
     private interface AoCarregar {
         void executar(WebView webView);
     }
 
-    private void carregar(String html, AoCarregar aoCarregar) {
+    private void carregar(String html, boolean larguraDePagina, AoCarregar aoCarregar) {
         printWebView = new WebView(this);
         printWebView.getSettings().setJavaScriptEnabled(true);
+        if (larguraDePagina) {
+            // Sem isto a WebView ignora a largura de página do relatório e
+            // desenha com layout estreito de celular, gigante no PDF.
+            printWebView.getSettings().setUseWideViewPort(true);
+            printWebView.getSettings().setLoadWithOverviewMode(true);
+            printWebView.getSettings().setTextZoom(100);
+        }
         printWebView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
