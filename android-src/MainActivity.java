@@ -82,34 +82,64 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                     final int alturaConteudo = (int) Math.ceil(webView.getContentHeight() * webView.getScale());
                     final int alturaTotal = Math.max(alturaConteudo, alturaPagina);
                     if (webView.getHeight() != alturaTotal) webView.layout(0, 0, largura, alturaTotal);
-                    final int paginas = (int) Math.ceil((double) alturaTotal / alturaPagina);
-                    final File arquivo = new File(getCacheDir(), nomeArquivo);
-                    final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
-                    try {
-                        for (int i = 0; i < paginas; i++) {
-                            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, i)
-                                    .setContentRect(new Rect(0, 0, 595, 842))
-                                    .create();
-                            PdfDocument.Page pagina = documento.startPage(info);
-                            Canvas canvas = pagina.getCanvas();
-                            canvas.save();
-                            canvas.translate(margem, margem);
-                            canvas.scale(escala, escala);
-                            canvas.translate(0, -i * alturaPagina);
-                            webView.draw(canvas);
-                            canvas.restore();
-                            documento.finishPage(pagina);
+                    // Escolhe onde cada página termina sem cortar linhas de tabela, cartões ou gráficos:
+                    // o JavaScript da página procura, perto do fim de cada página, um ponto entre dois blocos.
+                    final float px = webView.getScale(); // pixels do aparelho por pixel CSS
+                    final int hCss = (int) Math.floor(alturaPagina / px);
+                    final String js = "(function(H){var sel='tr,thead,.kpi,.cel,.card>*,.card,svg,li,.leg,h1,h2,h3,p,.row,.dest,.tir,header,footer,.foot';"
+                            + "var R=[];document.querySelectorAll(sel).forEach(function(e){var r=e.getBoundingClientRect();if(r.height>2&&r.height<(e.tagName==='TR'?H*0.35:H*0.92))R.push([r.top+window.scrollY,r.bottom+window.scrollY]);});"
+                            + "var T=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight);"
+                            + "function ok(y){for(var i=0;i<R.length;i++){if(R[i][0]<y-1&&R[i][1]>y+1)return false;}return true;}"
+                            + "var c=[0],y=0;while(y+H<T){var lim=y+H,b=-1,k=R.map(function(r){return r[1];}).filter(function(v){return v>y+H*0.45&&v<=lim;}).sort(function(a,b){return b-a;});"
+                            + "for(var j=0;j<k.length;j++){if(ok(k[j])){b=k[j];break;}}if(b<0)b=lim;c.push(b);y=b;}c.push(T);return c;})(" + hCss + ")";
+                    webView.evaluateJavascript(js, valor -> {
+                        java.util.ArrayList<Integer> cortes = new java.util.ArrayList<>();
+                        try {
+                            org.json.JSONArray a = new org.json.JSONArray(valor);
+                            for (int k = 0; k < a.length(); k++) cortes.add((int) Math.round(a.getDouble(k) * px));
+                        } catch (Exception e) {
+                            Log.w("ControlBetico", "Quebras de página: usando corte fixo", e);
                         }
-                        try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
-                            documento.writeTo(saida);
+                        if (cortes.size() < 2) {
+                            cortes.clear();
+                            for (int y = 0; y < alturaTotal; y += alturaPagina) cortes.add(y);
+                            cortes.add(alturaTotal);
                         }
-                        avisarPdfPronto(arquivo, paginas);
-                    } catch (Exception e) {
-                        Log.e("ControlBetico", "Falha ao gerar PDF", e);
-                        avisarPdfPronto(null, 0);
-                    } finally {
-                        documento.close();
-                    }
+                        cortes.set(cortes.size() - 1, Math.max(cortes.get(cortes.size() - 1), Math.min(alturaTotal, cortes.get(cortes.size() - 1))));
+                        final int paginas = cortes.size() - 1;
+                        final File arquivo = new File(getCacheDir(), nomeArquivo);
+                        final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
+                        try {
+                            for (int i = 0; i < paginas; i++) {
+                                final int inicio = cortes.get(i), fim = Math.min(cortes.get(i + 1), inicio + alturaPagina);
+                                if (fim <= inicio) continue;
+                                PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, i)
+                                        .setContentRect(new Rect(0, 0, 595, 842))
+                                        .create();
+                                PdfDocument.Page pagina = documento.startPage(info);
+                                Canvas canvas = pagina.getCanvas();
+                                canvas.drawColor(Color.WHITE);
+                                canvas.save();
+                                canvas.translate(margem, margem);
+                                canvas.scale(escala, escala);
+                                // recorta: nada do relatório invade a margem de cima/baixo
+                                canvas.clipRect(0, 0, largura, fim - inicio);
+                                canvas.translate(0, -inicio);
+                                webView.draw(canvas);
+                                canvas.restore();
+                                documento.finishPage(pagina);
+                            }
+                            try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
+                                documento.writeTo(saida);
+                            }
+                            avisarPdfPronto(arquivo, paginas);
+                        } catch (Exception e) {
+                            Log.e("ControlBetico", "Falha ao gerar PDF", e);
+                            avisarPdfPronto(null, 0);
+                        } finally {
+                            documento.close();
+                        }
+                    });
                 }, 500);
             }));
         }
