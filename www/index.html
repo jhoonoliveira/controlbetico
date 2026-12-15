@@ -836,7 +836,7 @@ function fotoRotulo(){novoAlimento(true);const i=$('#fFoto');if(i)i.click();}
 
 // diagnóstico: lê uma imagem de teste gerada no próprio aparelho
 function testePDF(){try{if(window.CBPrint){window.__cbTestePdf=1;
-  CBPrint.gerarPdfHtml('<html><body style="font-family:sans-serif"><h1>Teste PDF</h1>'+'<p>linha</p>'.repeat(80)+'</body></html>','Teste PDF','teste-pdf.pdf');
+  CBPrint.gerarPdfHtml('<html><head><meta name="viewport" content="width=794,initial-scale=1"></head><body style="font-family:sans-serif;max-width:860px;margin:0 auto"><h1>Teste PDF</h1>'+'<p>linha de teste do relatorio</p>'.repeat(80)+'</body></html>','Teste PDF','teste-pdf.pdf');
   setTimeout(()=>{if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF=sem-resposta');}},15000);}
   else console.log('CB_OCR PDF=sem-ponte-nativa');}catch(e){console.log('CB_OCR PDF=erro '+(e&&e.message||e));}}
 async function testeOCR(){testePDF();toast('Testando o leitor de rótulo…');const st=null;const t0=Date.now();
@@ -1121,7 +1121,8 @@ function imprimirHTML(html,titulo){
   if(w){w.document.write(html);w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},400);}
   else toast('Permita janelas pop-up para imprimir');}
 function enviarPDF(html,titulo,nomeArq){
-  if(window.CBPrint){toast('Gerando PDF…');CBPrint.gerarPdfHtml(html,titulo,nomeArq);return;}
+  if(window.CBPrint){toast('Gerando PDF…');
+    CBPrint.gerarPdfHtml(html.replace('width=device-width,initial-scale=1','width=794,initial-scale=1'),titulo,nomeArq);return;}
   imprimirHTML(html,titulo);}
 window.__cbPdfPronto=async uri=>{
   if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF='+(uri?'ok '+uri:'falhou'));return;}
