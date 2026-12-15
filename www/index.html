@@ -1124,7 +1124,7 @@ function imprimirHTML(html,titulo){
 // Prepara o HTML para o PDF: largura de página e nenhum cartão/linha cortado
 // na virada de página (empurra o item inteiro para a página seguinte).
 function pdfHtml(html){
-  const script='<scr'+'ipt>window.addEventListener("load",function(){var PH=1169;'
+  const script='<scr'+'ipt>window.addEventListener("load",function(){var PH=1020;'
     +'document.querySelectorAll(".hero,.card,.kpi,tr").forEach(function(el){'
     +'var r=el.getBoundingClientRect(),top=r.top+window.scrollY,bottom=top+r.height;'
     +'var fim=(Math.floor(top/PH)+1)*PH;'
