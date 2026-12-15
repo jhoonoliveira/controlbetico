@@ -1791,7 +1791,7 @@ function verNovidades(){const n=notasNovas();modal(`<h2>O que mudou ${xBtn}</h2>
   <button class="btn pri full" style="margin-top:8px" onclick="fecha();aplicaAtualizacao()">Atualizar agora</button>`);}
 async function aplicaAtualizacao(){const id=localStorage.getItem('cb_upd_id');if(!id){verificaAtualizacao(true);return;}
   toast('Atualizando…');try{await CBN.Updater.set({id});}catch(e){console.log('CB_UPD_ERRO set '+(e&&e.message||e));localStorage.removeItem('cb_upd_id');localStorage.removeItem('cb_upd_pronta');toast('Não consegui aplicar — vou baixar de novo');verificaAtualizacao(true);}}
-function avisoApk(u,manual){if(!manual&&Date.now()-(+localStorage.getItem('cb_apk_aviso')||0)<20*3600e3)return;localStorage.setItem('cb_apk_aviso',Date.now());
+function avisoApk(u,manual){if(!manual&&localStorage.getItem('cb_apk_aviso')===u.versao)return;localStorage.setItem('cb_apk_aviso',u.versao);
   modal(`<h2>⬆️ Nova versão do app ${xBtn}</h2><p>A versão <b>${esc(u.versao)}</b> traz mudanças que precisam de uma instalação rápida (seus dados continuam no celular).</p>
   <ol class="sm" style="line-height:1.6;padding-left:18px"><li>Toque em <b>Baixar</b> e espere o download terminar.</li><li>Abra o arquivo baixado e toque em <b>Instalar</b> (ou “Atualizar”).</li></ol>
   <button class="btn pri" style="width:100%;margin-top:8px" onclick="window.open('${esc(u.apk)}','_system');fecha()">⬇️ Baixar nova versão</button>`);}
