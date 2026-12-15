@@ -76,62 +76,42 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 final int alturaPagina = (int) ((842f - 2 * margem) / escala);  // px por página
                 webView.measure(
                         View.MeasureSpec.makeMeasureSpec(largura, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(alturaPagina, View.MeasureSpec.EXACTLY));
-                webView.layout(0, 0, largura, alturaPagina);
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                webView.layout(0, 0, largura, Math.max(webView.getMeasuredHeight(), alturaPagina));
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    // altura real do conteúdo (a medida inicial da WebView não serve)
                     final int alturaConteudo = (int) Math.ceil(webView.getContentHeight() * webView.getScale());
                     final int alturaTotal = Math.max(alturaConteudo, alturaPagina);
+                    if (webView.getHeight() != alturaTotal) webView.layout(0, 0, largura, alturaTotal);
                     final int paginas = (int) Math.ceil((double) alturaTotal / alturaPagina);
                     final File arquivo = new File(getCacheDir(), nomeArquivo);
                     final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
-                    // Captura página a página rolando a WebView: desenhando tudo de uma
-                    // vez, ela só renderiza a primeira tela e o resto sai em branco.
-                    capturarPagina(webView, documento, arquivo, paginas, 0, largura, alturaPagina, margem, escala);
-                }, 350);
+                    try {
+                        for (int i = 0; i < paginas; i++) {
+                            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, i)
+                                    .setContentRect(new Rect(0, 0, 595, 842))
+                                    .create();
+                            PdfDocument.Page pagina = documento.startPage(info);
+                            Canvas canvas = pagina.getCanvas();
+                            canvas.save();
+                            canvas.translate(margem, margem);
+                            canvas.scale(escala, escala);
+                            canvas.translate(0, -i * alturaPagina);
+                            webView.draw(canvas);
+                            canvas.restore();
+                            documento.finishPage(pagina);
+                        }
+                        try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
+                            documento.writeTo(saida);
+                        }
+                        avisarPdfPronto(arquivo, paginas);
+                    } catch (Exception e) {
+                        Log.e("ControlBetico", "Falha ao gerar PDF", e);
+                        avisarPdfPronto(null, 0);
+                    } finally {
+                        documento.close();
+                    }
+                }, 500);
             }));
-        }
-
-        private void capturarPagina(WebView webView, PrintedPdfDocument documento, File arquivo,
-                int paginas, int i, int largura, int alturaPagina, float margem, float escala) {
-            if (i >= paginas) {
-                try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
-                    documento.writeTo(saida);
-                    avisarPdfPronto(arquivo, paginas);
-                } catch (Exception e) {
-                    Log.e("ControlBetico", "Falha ao gerar PDF", e);
-                    avisarPdfPronto(null, 0);
-                } finally {
-                    documento.close();
-                }
-                return;
-            }
-            final int destino = i * alturaPagina;
-            webView.scrollTo(0, destino);
-            webView.invalidate();
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, i)
-                            .setContentRect(new Rect(0, 0, 595, 842))
-                            .create();
-                    PdfDocument.Page pagina = documento.startPage(info);
-                    Canvas canvas = pagina.getCanvas();
-                    canvas.save();
-                    canvas.translate(margem, margem);
-                    canvas.scale(escala, escala);
-                    // compensa se a rolagem parou antes do destino (última página)
-                    canvas.translate(0, -(destino - webView.getScrollY()));
-                    webView.draw(canvas);
-                    canvas.restore();
-                    documento.finishPage(pagina);
-                } catch (Exception e) {
-                    Log.e("ControlBetico", "Falha ao gerar PDF", e);
-                    documento.close();
-                    avisarPdfPronto(null, 0);
-                    return;
-                }
-                capturarPagina(webView, documento, arquivo, paginas, i + 1, largura, alturaPagina, margem, escala);
-            }, 180);
         }
 
         /** Desenha a 1ª página do PDF gerado e devolve a imagem (autoteste visual). */
@@ -170,6 +150,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     }
 
     private void carregar(String html, boolean larguraDePagina, AoCarregar aoCarregar) {
+        if (larguraDePagina) WebView.enableSlowWholeDocumentDraw();
         printWebView = new WebView(this);
         printWebView.getSettings().setJavaScriptEnabled(true);
         if (larguraDePagina) {
