@@ -119,6 +119,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     private void avisarPdfPronto(File arquivo) {
         final String uri = arquivo == null ? "" : "file://" + arquivo.getAbsolutePath();
+        Log.i("ControlBetico", "CB_PDF " + (arquivo == null ? "falhou" : arquivo.length() + " bytes"));
         runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(
                 "window.__cbPdfPronto && window.__cbPdfPronto('" + uri + "')", null));
     }

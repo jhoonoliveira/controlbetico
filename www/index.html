@@ -835,7 +835,11 @@ const txtLido=R=>`<details style="margin-top:4px"><summary class="sm mut" style=
 function fotoRotulo(){novoAlimento(true);const i=$('#fFoto');if(i)i.click();}
 
 // diagnóstico: lê uma imagem de teste gerada no próprio aparelho
-async function testeOCR(){toast('Testando o leitor de rótulo…');const st=null;const t0=Date.now();
+function testePDF(){try{if(window.CBPrint){window.__cbTestePdf=1;
+  CBPrint.gerarPdfHtml('<html><body style="font-family:sans-serif"><h1>Teste PDF</h1>'+'<p>linha</p>'.repeat(80)+'</body></html>','Teste PDF','teste-pdf.pdf');
+  setTimeout(()=>{if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF=sem-resposta');}},15000);}
+  else console.log('CB_OCR PDF=sem-ponte-nativa');}catch(e){console.log('CB_OCR PDF=erro '+(e&&e.message||e));}}
+async function testeOCR(){testePDF();toast('Testando o leitor de rótulo…');const st=null;const t0=Date.now();
   try{const cv=document.createElement('canvas');cv.width=900;cv.height=260;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,900,260);g.fillStyle='#000';g.font='bold 44px sans-serif';
     g.fillText('Porção 30 g',30,80);g.fillText('Carboidratos (g)   21',30,160);g.fillText('Proteínas (g)   1,6',30,235);
     _ocrProg=m=>{if(st)st.innerHTML='Testando o leitor… '+esc(m.status)+(m.progress?' '+Math.round(m.progress*100)+'%':'');};
@@ -1120,6 +1124,7 @@ function enviarPDF(html,titulo,nomeArq){
   if(window.CBPrint){toast('Gerando PDF…');CBPrint.gerarPdfHtml(html,titulo,nomeArq);return;}
   imprimirHTML(html,titulo);}
 window.__cbPdfPronto=async uri=>{
+  if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF='+(uri?'ok '+uri:'falhou'));return;}
   if(!uri){toast('Não consegui gerar o PDF');return;}
   try{await CBN.Share.share({title:'Relatório ControlBético',files:[uri],dialogTitle:'Enviar PDF'});}
   catch(e){if(!/cancel/i.test(String(e&&e.message)))toast('Não consegui compartilhar o PDF');}};
