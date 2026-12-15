@@ -837,7 +837,7 @@ function fotoRotulo(){novoAlimento(true);const i=$('#fFoto');if(i)i.click();}
 // diagnóstico: lê uma imagem de teste gerada no próprio aparelho
 window.__cbPdfImagem=b64=>{window.__cbPdfImg=b64;console.log('CB_OCR PDF_IMAGEM='+(b64?b64.length:0));};
 function testePDF(){try{if(window.CBPrint){window.__cbTestePdf=1;
-  CBPrint.gerarPdfHtml('<html><head><meta name="viewport" content="width=794,initial-scale=1"><style>body{font-family:sans-serif;background:#f4f6fb}.wrap{max-width:860px;margin:0 auto;padding:18px}.hero{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;border-radius:18px;padding:22px}.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.kpi{background:#fff;border-radius:14px;padding:14px}table{width:100%;background:#fff;border-collapse:collapse}td{padding:8px;border-bottom:1px solid #e5e7eb}</style></head><body><div class="wrap"><div class="hero"><h1>Mapa de pressao arterial</h1><p>Jhoonatas Oliveira dos Santos - ultimos 30 dias - 81 medicoes</p></div><div class="kpis"><div class="kpi"><b>133/91</b><br>pressao media</div><div class="kpi"><b>84 bpm</b><br>batimentos</div><div class="kpi"><b>120/85</b><br>menor pressao</div></div><table>'+'<tr><td>14/12/2026</td><td>12:47</td><td>125/72</td><td>76 bpm</td><td>Normal</td></tr>'.repeat(40)+'</table></div></body></html>','Teste PDF','teste-pdf.pdf');
+  CBPrint.gerarPdfHtml(pdfHtml('<html><head><meta name="viewport" content="width=794,initial-scale=1"><style>body{font-family:sans-serif;background:#f4f6fb}.wrap{max-width:860px;margin:0 auto;padding:18px}.hero{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;border-radius:18px;padding:22px}.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.kpi{background:#fff;border-radius:14px;padding:14px}table{width:100%;background:#fff;border-collapse:collapse}td{padding:8px;border-bottom:1px solid #e5e7eb}</style></head><body><div class="wrap"><div class="hero"><h1>Mapa de pressao arterial</h1><p>Jhoonatas Oliveira dos Santos - ultimos 30 dias - 81 medicoes</p></div><div class="kpis"><div class="kpi"><b>133/91</b><br>pressao media</div><div class="kpi"><b>84 bpm</b><br>batimentos</div><div class="kpi"><b>120/85</b><br>menor pressao</div></div><table>'+'<tr><td>14/12/2026</td><td>12:47</td><td>125/72</td><td>76 bpm</td><td>Normal</td></tr>'.repeat(40)+'</table></div></body></html>'),'Teste PDF','teste-pdf.pdf');
   setTimeout(()=>{if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF=sem-resposta');}},15000);}
   else console.log('CB_OCR PDF=sem-ponte-nativa');}catch(e){console.log('CB_OCR PDF=erro '+(e&&e.message||e));}}
 async function testeOCR(){testePDF();toast('Testando o leitor de rótulo…');const st=null;const t0=Date.now();
@@ -1121,9 +1121,21 @@ function imprimirHTML(html,titulo){
   const w=window.open('','_blank');
   if(w){w.document.write(html);w.document.close();w.focus();setTimeout(()=>{try{w.print();}catch(e){}},400);}
   else toast('Permita janelas pop-up para imprimir');}
+// Prepara o HTML para o PDF: largura de página e nenhum cartão/linha cortado
+// na virada de página (empurra o item inteiro para a página seguinte).
+function pdfHtml(html){
+  const script='<scr'+'ipt>window.addEventListener("load",function(){var PH=1169;'
+    +'document.querySelectorAll(".hero,.card,.kpi,tr").forEach(function(el){'
+    +'var r=el.getBoundingClientRect(),top=r.top+window.scrollY,bottom=top+r.height;'
+    +'var fim=(Math.floor(top/PH)+1)*PH;'
+    +'if(bottom>fim&&r.height<PH){var falta=fim-top+10;'
+    +'if(el.tagName==="TR"){var tr=document.createElement("tr");tr.innerHTML="<td colspan=9 style=\"height:"+falta+"px;padding:0;border:0\"></td>";el.parentNode.insertBefore(tr,el);}'
+    +'else{var atual=parseFloat(getComputedStyle(el).marginTop)||0;el.style.marginTop=(atual+falta)+"px";}}});});</scr'+'ipt>';
+  return html.replace('width=device-width,initial-scale=1','width=794,initial-scale=1')
+             .replace('</body>',script+'</body>');}
 function enviarPDF(html,titulo,nomeArq){
   if(window.CBPrint){toast('Gerando PDF…');
-    CBPrint.gerarPdfHtml(html.replace('width=device-width,initial-scale=1','width=794,initial-scale=1'),titulo,nomeArq);return;}
+    CBPrint.gerarPdfHtml(pdfHtml(html),titulo,nomeArq);return;}
   imprimirHTML(html,titulo);}
 window.__cbPdfPronto=async uri=>{
   if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF='+(uri?'ok '+uri:'falhou'));if(uri&&window.CBPrint&&CBPrint.renderizarPrimeiraPagina)CBPrint.renderizarPrimeiraPagina('teste-pdf.pdf');return;}
