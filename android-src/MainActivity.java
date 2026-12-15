@@ -3,13 +3,13 @@ package com.controlbetico.app;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.CancellationSignal;
-import android.os.ParcelFileDescriptor;
-import android.print.PageRange;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.graphics.pdf.PdfDocument;
 import android.print.PrintAttributes;
-import android.print.PrintDocumentAdapter;
-import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
+import android.print.pdf.PrintedPdfDocument;
+import android.view.View;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -52,50 +52,49 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         @JavascriptInterface
         public void gerarPdfHtml(final String html, final String titulo, final String nomeArquivo) {
             runOnUiThread(() -> carregar(html, webView -> {
-                final PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter(titulo);
+                // Os callbacks do PrintDocumentAdapter não são públicos, então o PDF
+                // é desenhado página a página com o PrintedPdfDocument.
                 final PrintAttributes attrs = new PrintAttributes.Builder()
                         .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                         .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 300, 300))
                         .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                         .build();
-                adapter.onLayout(null, attrs, null, new PrintDocumentAdapter.LayoutResultCallback() {
-                    @Override
-                    public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
-                        final File arquivo = new File(getCacheDir(), nomeArquivo);
-                        try {
-                            final ParcelFileDescriptor destino = ParcelFileDescriptor.open(
-                                    arquivo,
-                                    ParcelFileDescriptor.MODE_CREATE
-                                            | ParcelFileDescriptor.MODE_WRITE_ONLY
-                                            | ParcelFileDescriptor.MODE_TRUNCATE);
-                            adapter.onWrite(new PageRange[]{PageRange.ALL_PAGES}, destino,
-                                    new CancellationSignal(),
-                                    new PrintDocumentAdapter.WriteResultCallback() {
-                                        @Override
-                                        public void onWriteFinished(PageRange[] pages) {
-                                            try { destino.close(); } catch (IOException ignored) {}
-                                            avisarPdfPronto(arquivo);
-                                        }
-
-                                        @Override
-                                        public void onWriteFailed(CharSequence error) {
-                                            try { destino.close(); } catch (IOException ignored) {}
-                                            Log.e("ControlBetico", "Falha ao gerar PDF: " + error);
-                                            avisarPdfPronto(null);
-                                        }
-                                    });
-                        } catch (IOException e) {
-                            Log.e("ControlBetico", "Falha ao gerar PDF", e);
-                            avisarPdfPronto(null);
+                final int largura = 794;   // A4 a 96 dpi
+                final int alturaPagina = 1123;
+                webView.measure(
+                        View.MeasureSpec.makeMeasureSpec(largura, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                final int alturaTotal = Math.max(webView.getMeasuredHeight(), alturaPagina);
+                webView.layout(0, 0, largura, alturaTotal);
+                webView.postDelayed(() -> {
+                    final File arquivo = new File(getCacheDir(), nomeArquivo);
+                    final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
+                    try {
+                        final int paginas = (int) Math.ceil((double) alturaTotal / alturaPagina);
+                        for (int i = 0; i < paginas; i++) {
+                            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(
+                                    largura, alturaPagina, i)
+                                    .setContentRect(new Rect(0, 0, largura, alturaPagina))
+                                    .create();
+                            PdfDocument.Page pagina = documento.startPage(info);
+                            Canvas canvas = pagina.getCanvas();
+                            canvas.save();
+                            canvas.translate(0, -i * alturaPagina);
+                            webView.draw(canvas);
+                            canvas.restore();
+                            documento.finishPage(pagina);
                         }
-                    }
-
-                    @Override
-                    public void onLayoutFailed(CharSequence error) {
-                        Log.e("ControlBetico", "Falha no layout do PDF: " + error);
+                        try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
+                            documento.writeTo(saida);
+                        }
+                        avisarPdfPronto(arquivo);
+                    } catch (IOException e) {
+                        Log.e("ControlBetico", "Falha ao gerar PDF", e);
                         avisarPdfPronto(null);
+                    } finally {
+                        documento.close();
                     }
-                }, null);
+                }, 350);
             }));
         }
     }
