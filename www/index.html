@@ -1777,7 +1777,7 @@ async function verificaAtualizacao(manual,abertura){if(!NAT||!CBN.Updater||_updR
       localStorage.setItem('cb_upd_pronta',u.versao);localStorage.setItem('cb_upd_id',id);}
     localStorage.setItem('cb_upd_notas',JSON.stringify(u.historico||[]));
     if(manual)return aplicaAtualizacao();
-    if(!_updDepois)bannerAtualizacao();}
+    bannerAtualizacao();}
   catch(e){console.log('CB_UPD_ERRO '+(e&&e.message||e));if(manual)toast('Não consegui verificar agora. Tente mais tarde.');}
   finally{_updRodando=false;}}
 function notasNovas(){let h=[];try{h=JSON.parse(localStorage.getItem('cb_upd_notas')||'[]');}catch(e){}
@@ -1786,12 +1786,16 @@ function bannerAtualizacao(){const v=localStorage.getItem('cb_upd_pronta');if(!v
   let b=document.getElementById('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.className='updbar';const h=document.querySelector('header');h.parentNode.insertBefore(b,h.nextSibling);}
   const n=notasNovas();
   b.innerHTML=`<span style="flex:1">⬆️ Nova versão <b>${esc(v)}</b> pronta${n.length?` <a href="#" onclick="verNovidades();return false" style="color:inherit;text-decoration:underline">o que mudou</a>`:''}</span>
-   <button class="btn sm pri" onclick="aplicaAtualizacao()">Atualizar</button><button class="btn sm" onclick="_updDepois=true;document.getElementById('updBar').remove()">Agora não</button>`;}
+   <button class="btn sm pri" onclick="aplicaAtualizacao()">Atualizar</button>`;}
 function verNovidades(){const n=notasNovas();modal(`<h2>O que mudou ${xBtn}</h2>${n.length?`<ul style="padding-left:18px;line-height:1.5">${n.map(x=>`<li><b>${esc(x.versao)}</b> — ${esc(x.nota)}</li>`).join('')}</ul>`:'<p class="mut">Melhorias e correções.</p>'}
   <button class="btn pri full" style="margin-top:8px" onclick="fecha();aplicaAtualizacao()">Atualizar agora</button>`);}
 async function aplicaAtualizacao(){const id=localStorage.getItem('cb_upd_id');if(!id){verificaAtualizacao(true);return;}
   toast('Atualizando…');try{await CBN.Updater.set({id});}catch(e){console.log('CB_UPD_ERRO set '+(e&&e.message||e));localStorage.removeItem('cb_upd_id');localStorage.removeItem('cb_upd_pronta');toast('Não consegui aplicar — vou baixar de novo');verificaAtualizacao(true);}}
-function avisoApk(u,manual){if(!manual&&localStorage.getItem('cb_apk_aviso')===u.versao)return;localStorage.setItem('cb_apk_aviso',u.versao);
+function avisoApk(u,manual){
+  let b=document.getElementById('updBar');if(!b){b=document.createElement('div');b.id='updBar';b.className='updbar';const h=document.querySelector('header');h.parentNode.insertBefore(b,h.nextSibling);}
+  b.innerHTML=`<span style="flex:1">⬆️ Nova versão <b>${esc(u.versao)}</b> disponível — precisa instalar</span>
+   <button class="btn sm pri" onclick="window.open('${esc(u.apk)}','_system')">Baixar</button>`;
+  if(!manual)return;
   modal(`<h2>⬆️ Nova versão do app ${xBtn}</h2><p>A versão <b>${esc(u.versao)}</b> traz mudanças que precisam de uma instalação rápida (seus dados continuam no celular).</p>
   <ol class="sm" style="line-height:1.6;padding-left:18px"><li>Toque em <b>Baixar</b> e espere o download terminar.</li><li>Abra o arquivo baixado e toque em <b>Instalar</b> (ou “Atualizar”).</li></ol>
   <button class="btn pri" style="width:100%;margin-top:8px" onclick="window.open('${esc(u.apk)}','_system');fecha()">⬇️ Baixar nova versão</button>`);}
