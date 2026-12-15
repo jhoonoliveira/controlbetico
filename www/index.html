@@ -1126,7 +1126,7 @@ function enviarPDF(html,titulo,nomeArq){
 window.__cbPdfPronto=async uri=>{
   if(window.__cbTestePdf){window.__cbTestePdf=0;console.log('CB_OCR PDF='+(uri?'ok '+uri:'falhou'));return;}
   if(!uri){toast('Não consegui gerar o PDF');return;}
-  try{await CBN.Share.share({title:'Relatório ControlBético',files:[uri],dialogTitle:'Enviar PDF'});}
+  try{await CBN.Share.share({title:'Relatório ControlBético',files:[uri.split('#')[0]],dialogTitle:'Enviar PDF'});}
   catch(e){if(!/cancel/i.test(String(e&&e.message)))toast('Não consegui compartilhar o PDF');}};
 function relPressaoAcao(a){
   let o;

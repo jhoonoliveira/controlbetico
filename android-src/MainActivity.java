@@ -61,26 +61,35 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                         .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 300, 300))
                         .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                         .build();
-                final int largura = 794;   // A4 a 96 dpi
-                final int alturaPagina = 1123;
+                // A página do PDF é em pontos (A4 = 595x842) e a WebView em pixels:
+                // sem escalar, o conteúdo sai gigante e cortado. Com margem de 36pt,
+                // igual ao modo imprimir.
+                final int largura = 794;               // largura de layout do relatório (px)
+                final float margem = 36f;              // pt
+                final float escala = (595f - 2 * margem) / largura;
+                final int alturaPagina = (int) ((842f - 2 * margem) / escala);  // px por página
                 webView.measure(
                         View.MeasureSpec.makeMeasureSpec(largura, View.MeasureSpec.EXACTLY),
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                final int alturaTotal = Math.max(webView.getMeasuredHeight(), alturaPagina);
-                webView.layout(0, 0, largura, alturaTotal);
+                webView.layout(0, 0, largura, Math.max(webView.getMeasuredHeight(), alturaPagina));
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    // altura real do conteúdo (a medida inicial da WebView não serve)
+                    final int alturaConteudo = (int) Math.ceil(webView.getContentHeight() * webView.getScale());
+                    final int alturaTotal = Math.max(alturaConteudo, alturaPagina);
+                    if (webView.getHeight() != alturaTotal) webView.layout(0, 0, largura, alturaTotal);
                     final File arquivo = new File(getCacheDir(), nomeArquivo);
                     final PrintedPdfDocument documento = new PrintedPdfDocument(MainActivity.this, attrs);
                     try {
                         final int paginas = (int) Math.ceil((double) alturaTotal / alturaPagina);
                         for (int i = 0; i < paginas; i++) {
-                            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(
-                                    largura, alturaPagina, i)
-                                    .setContentRect(new Rect(0, 0, largura, alturaPagina))
+                            PdfDocument.PageInfo info = new PdfDocument.PageInfo.Builder(595, 842, i)
+                                    .setContentRect(new Rect(0, 0, 595, 842))
                                     .create();
                             PdfDocument.Page pagina = documento.startPage(info);
                             Canvas canvas = pagina.getCanvas();
                             canvas.save();
+                            canvas.translate(margem, margem);
+                            canvas.scale(escala, escala);
                             canvas.translate(0, -i * alturaPagina);
                             webView.draw(canvas);
                             canvas.restore();
@@ -89,10 +98,10 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                         try (java.io.FileOutputStream saida = new java.io.FileOutputStream(arquivo)) {
                             documento.writeTo(saida);
                         }
-                        avisarPdfPronto(arquivo);
+                        avisarPdfPronto(arquivo, paginas);
                     } catch (Exception e) {
                         Log.e("ControlBetico", "Falha ao gerar PDF", e);
-                        avisarPdfPronto(null);
+                        avisarPdfPronto(null, 0);
                     } finally {
                         documento.close();
                     }
@@ -117,9 +126,9 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         printWebView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
     }
 
-    private void avisarPdfPronto(File arquivo) {
-        final String uri = arquivo == null ? "" : "file://" + arquivo.getAbsolutePath();
-        Log.i("ControlBetico", "CB_PDF " + (arquivo == null ? "falhou" : arquivo.length() + " bytes"));
+    private void avisarPdfPronto(File arquivo, int paginas) {
+        final String uri = arquivo == null ? "" : "file://" + arquivo.getAbsolutePath() + "#paginas=" + paginas;
+        Log.i("ControlBetico", "CB_PDF " + (arquivo == null ? "falhou" : arquivo.length() + " bytes, " + paginas + " paginas"));
         runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(
                 "window.__cbPdfPronto && window.__cbPdfPronto('" + uri + "')", null));
     }
