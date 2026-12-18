@@ -224,7 +224,7 @@ function calcular({glic,carbs,refId,ts,excluir,iobModo}){
   if(R.total<0){R.total=0;if(!R.bloqueado)R.avisos.push(['info','Correção negativa zerou a dose.','A glicemia abaixo do alvo gerou correção negativa maior que a dose da comida. Dose sugerida: 0 UI.']);}
   R.arred=Math.max(0,arredonda(R.total));
   if(num(c.doseMax)>0&&R.arred>num(c.doseMax))R.avisos.push(['bad',`Dose acima do seu limite (${fmt(c.doseMax,1)} UI).`,'Confira os carboidratos e a glicemia digitados.']);
-  if(R.bloqueado){R.arred=0;}
+  if(R.bloqueado){R.doseSeria=R.arred;R.arred=0;} // na hipo: zero agora, mas guarda a dose que seria da refeição
   return R;}
 
 // ---------- navegação ----------
@@ -423,12 +423,12 @@ function updCalc(){const carbs=carbsD(),glic=num(D.glic);const R=calcular({glic,
     <button class="x" onclick="D.itens.splice(${k},1);updCalc()">✕</button></div>`).join('')+`<button class="btn sm" style="margin-top:8px" onclick="salvarPrato()">⭐ Salvar estes itens como prato</button>`:'';
   const bi=bolusCalc();
   $('#cBar').innerHTML=R.semConfig?`<div class="sm">⚠️ Fórmula não configurada — <a href="#" onclick="go('ajustes');return false" style="color:var(--pri)">configurar</a></div>`
-   :R.bloqueado?`<div class="b g-low">⚠️ Glicemia baixa — não aplicar insulina agora</div>`
+   :R.bloqueado?`<div class="b g-low">⚠️ Glicemia baixa — não aplicar insulina agora</div>${R.doseSeria>0?`<div class="sm mut">Dose que seria desta refeição: <b>${fmt(R.doseSeria,1)} UI</b> — só depois de normalizar e remediar, refazendo o cálculo</div>`:''}`
    :(isNaN(glic)&&!carbs)?`<div class="sm mut">Digite a glicemia e/ou os alimentos.</div>`
    :`<div class="row" style="justify-content:space-between"><div class="sm" style="flex:2">Aplicar de <b>${esc(bi?bi.nome:'insulina rápida')}</b><div class="mut">${fmt(carbs,1)} g carbo${isNaN(glic)?'':' · glicemia '+fmt(glic,0)}</div></div><div style="flex:1;text-align:right;font-size:30px;font-weight:900;color:var(--pri)">${fmt(R.arred,1)}<small style="font-size:14px"> UI</small></div></div>`;
   let h='';
   if(R.semConfig){h=`<div class="dose mut">— <small>UI</small></div><div style="text-align:center;margin-top:8px"><button class="btn pri" onclick="go('ajustes')">Configurar fórmula</button></div>`;}
-  else if(R.bloqueado){h=`<div class="dose g-low">0 <small>UI</small></div>`;}
+  else if(R.bloqueado){h=`<div class="dose g-low">0 <small>UI</small></div>${R.doseSeria>0?`<div class="sm" style="text-align:center;margin-top:6px">Dose que seria desta refeição: <b>${fmt(R.doseSeria,1)} UI</b><div class="mut">só depois de normalizar e remediar, refazendo o cálculo</div></div>`:''}`;}
   else{h=`<div class="sm mut" style="text-align:center">Dose sugerida de ${esc(bi?bi.nome:'insulina rápida')}</div><div class="dose">${fmt(R.arred,1)} <small>UI</small></div>
     ${Math.abs(R.arred-R.total)>0.001?`<div class="sm mut" style="text-align:center">cálculo exato: ${fmtF(R.total,2)} UI · arredondado ${c.modoArred==='baixo'?'para baixo':c.modoArred==='cima'?'para cima':'ao mais próximo'} (passo ${fmt(c.passo,1)})</div>`:''}`;}
   h+=`<div style="margin-top:10px">
@@ -554,7 +554,7 @@ function editarRegistro(id,modo){const r=id?S.registros.find(x=>x.id===id):{id:n
 function sugEdit(){const g=num($('#eG').value),c=num($('#eC').value),el=$('#eSug');if(!el)return;
   if(isNaN(g)&&isNaN(c)){el.style.display='none';return;}const R=calcular({glic:g,carbs:c,refId:$('#eRef').value,ts:fromLocalInput($('#eTs').value),excluir:window._eid});const bi=bolusCalc();el.style.display='block';
   el.className='alert '+(R.bloqueado?(R.semConfig?'warn':'low'):'info');
-  el.innerHTML=R.semConfig?'Configure a fórmula em Ajustes para ver a dose sugerida.':R.bloqueado?'Glicemia baixa — não aplicar insulina; trate a hipoglicemia.':`Sugestão pela sua fórmula: <b>${fmt(R.arred,1)} UI</b> de ${esc(bi?bi.nome:'insulina rápida')} <span class="mut">(X ${fmtF(R.x,2)} + Y ${fmtF(R.y,2)})</span>${bi?` <button class="btn sm" onclick="const i=$('#modal input[data-ins=${bi.id}]');if(i)i.value='${fmt(R.arred,1)}'">Usar</button>`:''}`;}
+  el.innerHTML=R.semConfig?'Configure a fórmula em Ajustes para ver a dose sugerida.':R.bloqueado?`Glicemia baixa — não aplicar insulina; trate a hipoglicemia.${R.doseSeria>0?` Dose que seria desta refeição: <b>${fmt(R.doseSeria,1)} UI</b>, só depois de normalizar e remediar.`:''}`:`Sugestão pela sua fórmula: <b>${fmt(R.arred,1)} UI</b> de ${esc(bi?bi.nome:'insulina rápida')} <span class="mut">(X ${fmtF(R.x,2)} + Y ${fmtF(R.y,2)})</span>${bi?` <button class="btn sm" onclick="const i=$('#modal input[data-ins=${bi.id}]');if(i)i.value='${fmt(R.arred,1)}'">Usar</button>`:''}`;}
 function salvarRegistro(id){const g=num($('#eG').value),c=num($('#eC').value);
   const doses=$$('#modal input[data-ins]').filter(i=>num(i.value)>0).map(i=>({ins:i.dataset.ins,ui:num(i.value),motivo:'manual'}));
   const tags=$$('#eTags .chip.on').map(b=>b.textContent),nota=$('#eN').value;
