@@ -1,0 +1,3 @@
+CB_OCR PDF=ok file:///data/user/0/com.controlbetico.app/cache/teste-pdf.pdf#paginas=2
+CB_OCR PDF_IMAGEM=195217
+CB_OCR ✅ Leitor OK (1.0 s) | Porção 30 g Carboidratos (g) 21 Proteínas (g) 1,6 
