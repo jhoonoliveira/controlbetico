@@ -1,0 +1,7 @@
+CB_VERSAO=1.0.69 nativo=11
+CB_UPD remoto=1.0.70 nativo=11 | local=1.0.69 nativo=11
+CB_UPD baixado n4T4zYHFfY 1.0.70
+CB_VERSAO=1.0.69 nativo=11
+CB_UPD remoto=1.0.70 nativo=11 | local=1.0.69 nativo=11
+12-18 06:09:13.420  3287  3554 E CapgoUpdater: 🔴 Semaphore timeout: null
+ATUALIZOU_SOZINHO=nao
